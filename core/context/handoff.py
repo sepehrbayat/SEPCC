@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from pathlib import Path
 
 from core.context.summarizer import (
     compact_lines,
     extract_decisions,
     extract_section,
-    parse_transcript_text,
     summarize_transcript,
 )
 
@@ -58,62 +56,50 @@ def build_handoff(
     if structural_context:
         sections.extend([structural_context, "", ""])
 
-    sections.extend([
-        "## Decisions",
-        decisions,
-        "",
-        "## Next Steps",
-        "- Run /verify-context before major edits.",
-        "- Store raw logs in the SQLite sidecar; do not replay them into chat.",
-        "",
-    ])
+    sections.extend(
+        [
+            "## Decisions",
+            decisions,
+            "",
+            "## Next Steps",
+            "- Run /verify-context before major edits.",
+            "- Store raw logs in the SQLite sidecar; do not replay them into chat.",
+            "",
+        ]
+    )
 
     return "\n".join(sections)
 
 
-def _build_graph_handoff_section(project_root: Path) -> str:
-    """Try to build a structural context section from the knowledge graph."""
-    try:
-        from core.graph import load_graph
-        from core.graph.context import build_handoff_context
-        from core.graph.query import GraphQuery
-
-        store = load_graph(project_root)
-        query = GraphQuery(store)
-        return build_handoff_context(query)
-    except Exception:
-        return ""
-
-
 def regenerate_handoff(project_root: Path, transcript_path: Path | str | None) -> str:
-    """Rewrite `.fcc/context/handoff.md` and append decision deltas."""
+    """Seed a starter handoff only when absent; never scrape over authored context.
+
+    This runs for every tracked terminal session's project root (see
+    ``cli/entrypoints.py``). It used to rewrite ``handoff.md`` from the turn
+    transcript (``## Current State`` became a transcript summary, ``facts.md`` was
+    folded into Must Not Forget) and regex-append ``decisions.md``. Run against a
+    project whose FCC context is hand-authored and committed, that destroyed real
+    content (observed clobbering a downstream repo's handoff/decisions with scraped
+    chat fragments, including a factually wrong value). Handoff and decisions are
+    human-owned: an existing handoff is returned unchanged, ``decisions.md`` is
+    never written, and only a MISSING/empty handoff is seeded from durable facts.
+    ``transcript_path`` is retained for call-site compatibility and unused.
+    """
     context_dir = project_root / CONTEXT_DIR
     context_dir.mkdir(parents=True, exist_ok=True)
 
     handoff_path = project_root / HANDOFF_FILE
-    facts_path = project_root / FACTS_FILE
-    decisions_path = project_root / DECISIONS_FILE
-
     existing_handoff = _read_text(handoff_path)
-    facts_text = _read_text(facts_path)
-    decisions_text = _read_text(decisions_path)
-    transcript_text = parse_transcript_text(transcript_path)
-    structural_context = _build_graph_handoff_section(project_root)
-    new_handoff = build_handoff(
-        transcript_text=transcript_text,
-        existing_handoff=existing_handoff,
-        facts_text=facts_text,
-        decisions_text=decisions_text,
-        structural_context=structural_context,
-    )
-    tmp_path = handoff_path.with_suffix(".tmp")
-    tmp_path.write_text(new_handoff, encoding="utf-8")
-    tmp_path.replace(handoff_path)
+    if existing_handoff.strip():
+        # Hand-authored handoff exists — never scrape over it.
+        return existing_handoff
 
-    decision_updates = extract_decisions(transcript_text, max_items=5)
-    if decision_updates:
-        _append_new_decisions(decisions_path, decision_updates)
-    return new_handoff
+    facts_text = _read_text(project_root / FACTS_FILE)
+    seeded = build_handoff(transcript_text="", facts_text=facts_text)
+    tmp_path = handoff_path.with_suffix(".tmp")
+    tmp_path.write_text(seeded, encoding="utf-8")
+    tmp_path.replace(handoff_path)
+    return seeded
 
 
 def must_not_forget(project_root: Path, *, max_chars: int = 1200) -> str:
@@ -124,22 +110,6 @@ def must_not_forget(project_root: Path, *, max_chars: int = 1200) -> str:
         max_lines=8,
         max_chars=max_chars,
     )
-
-
-def _append_new_decisions(path: Path, decisions: list[str]) -> None:
-    existing = _read_text(path)
-    existing_keys = {line.strip().lower() for line in existing.splitlines()}
-    new_items = [
-        item for item in decisions if item.strip().lower() not in existing_keys
-    ]
-    if not new_items:
-        return
-    stamp = datetime.now(UTC).date().isoformat()
-    prefix = "" if existing.endswith("\n") or not existing else "\n"
-    block = "\n".join([f"{prefix}## {stamp}", *new_items, ""])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(block)
 
 
 def _read_text(path: Path) -> str:
