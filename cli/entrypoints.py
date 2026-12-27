@@ -63,7 +63,6 @@ def serve() -> None:
     try:
         try:
             while True:
-                _migrate_legacy_env_if_missing()
                 settings = get_settings()
                 if not _run_supervised_server(
                     settings, open_admin_browser=not opened_admin_browser
@@ -141,14 +140,6 @@ def init() -> None:
     config_dir = config_dir_path()
     env_file = managed_env_path()
 
-    migrated_from = _migrate_legacy_env_if_missing()
-    if migrated_from is not None:
-        print(f"Config migrated from {migrated_from} to {env_file}")
-        print(
-            "Edit it to set your API keys and model preferences, then run: fcc-server"
-        )
-        return
-
     if env_file.exists():
         print(f"Config already exists at {env_file}")
         print("Delete it first if you want to reset to defaults.")
@@ -159,12 +150,6 @@ def init() -> None:
     env_file.write_text(template, encoding="utf-8")
     print(f"Config created at {env_file}")
     print("Edit it to set your API keys and model preferences, then run: fcc-server")
-
-
-def _migrate_legacy_env_if_missing() -> Path | None:
-    """Check that the managed env file exists (legacy migration removed v2.1+)."""
-    env_file = managed_env_path()
-    return env_file if env_file.exists() else None
 
 
 def _claude_child_env(
