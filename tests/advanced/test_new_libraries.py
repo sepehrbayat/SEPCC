@@ -4,6 +4,7 @@ Each section shows a concrete, useful test that the library enables.
 """
 
 import asyncio
+import json
 import time
 from pathlib import Path
 
@@ -188,38 +189,47 @@ class TestErrorClassificationWithHypothesis:
 
 
 class TestGraphStoreSnapshot:
-    """Snapshot tests for graph data integrity.
-
-    Uses a temp copy of the current store.db (best-effort read). When the
-    store has been cleared by parallel graph tests, the test is skipped
-    gracefully — snapshot assertions run reliably on the full dataset.
-    """
+    """Exercise the loader against a fixed graph independent of the local cache."""
 
     @pytest.fixture
-    def conn(self, tmp_path):
-        import shutil
-        import sqlite3
+    def conn(self, tmp_path: Path):
+        from core.graph.loader import load_graph
 
-        src = Path(".fcc/graph/store.db")
-        if not src.is_file():
-            pytest.skip("store.db not found")
-
-        dst = tmp_path / "store_copy.db"
-        shutil.copy2(src, dst)
-
-        conn = sqlite3.connect(str(dst))
-        conn.row_factory = sqlite3.Row
-
-        # Check the DB is populated (parallel graph tests may have cleared it)
-        count = conn.execute("SELECT COUNT(*) as c FROM entities").fetchone()["c"]
-        if count < 100:
-            conn.close()
-            pytest.skip(
-                f"store.db has only {count} entities — likely being rebuilt by parallel test"
-            )
-
-        yield conn
-        conn.close()
+        graph_dir = tmp_path / ".fcc" / "graph"
+        graph_dir.mkdir(parents=True)
+        source = tmp_path / "config" / "settings.py"
+        source.parent.mkdir()
+        source.write_text(
+            'class Settings:\n    """Application settings."""\n', encoding="utf-8"
+        )
+        names = [
+            "Settings",
+            "MessagesRequest",
+            "Message",
+            "InvalidRequestError",
+            "ProviderConfig",
+            "Client",
+        ]
+        nodes = [
+            {
+                "id": name,
+                "name": name,
+                "type": "code",
+                "file": "config/settings.py" if name == "Settings" else "app.py",
+                "line": 1,
+            }
+            for name in names
+        ]
+        edges = [
+            {"source": caller, "target": target, "type": "CALLS"}
+            for index, caller in enumerate(names)
+            for target in names[:index]
+        ]
+        (graph_dir / "graph.json").write_text(
+            json.dumps({"nodes": nodes, "edges": edges}), encoding="utf-8"
+        )
+        with load_graph(tmp_path) as store:
+            yield store._conn
 
     def test_top5_god_nodes_snapshot(self, conn, snapshot):
         """Top 5 god nodes must be stable — snapshot catches drift."""
@@ -245,7 +255,7 @@ class TestGraphStoreSnapshot:
         assert row is not None, (
             "Primary Settings entity not found in config/settings.py"
         )
-        assert row["docstring"], "Settings docstring should be populated by enrichment"
+        assert row["docstring"] == "Application settings."
 
 
 # ═════════════════════════════════════════════════════════════════════════════
