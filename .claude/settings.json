@@ -10,7 +10,7 @@
       {
         "hooks": [
           {
-            "command": "uv run python scripts/hooks/precompact.py",
+            "command": "uv run python -c \"from pathlib import Path; import runpy, sys; p=Path.cwd().resolve(); rel=Path('scripts/hooks/precompact.py'); root=next((x for x in [p,*p.parents] if (x/rel).is_file()), None); sys.exit(0) if root is None else None; sys.path.insert(0, str((root/rel).parent)); runpy.run_path(str(root/rel), run_name='__main__')\"",
             "timeout": 10,
             "type": "command"
           }
@@ -21,7 +21,7 @@
       {
         "hooks": [
           {
-            "command": "uv run python scripts/hooks/session_start.py",
+            "command": "uv run python -c \"from pathlib import Path; import runpy, sys; p=Path.cwd().resolve(); rel=Path('scripts/hooks/session_start.py'); root=next((x for x in [p,*p.parents] if (x/rel).is_file()), None); sys.exit(0) if root is None else None; sys.path.insert(0, str((root/rel).parent)); runpy.run_path(str(root/rel), run_name='__main__')\"",
             "timeout": 10,
             "type": "command"
           }
@@ -32,7 +32,7 @@
       {
         "hooks": [
           {
-            "command": "uv run python scripts/hooks/stop.py",
+            "command": "uv run python -c \"from pathlib import Path; import runpy, sys; p=Path.cwd().resolve(); rel=Path('scripts/hooks/stop.py'); root=next((x for x in [p,*p.parents] if (x/rel).is_file()), None); sys.exit(0) if root is None else None; sys.path.insert(0, str((root/rel).parent)); runpy.run_path(str(root/rel), run_name='__main__')\"",
             "timeout": 10,
             "type": "command"
           }
@@ -43,7 +43,7 @@
       {
         "hooks": [
           {
-            "command": "uv run python scripts/hooks/subagent_stop.py",
+            "command": "uv run python -c \"from pathlib import Path; import runpy, sys; p=Path.cwd().resolve(); rel=Path('scripts/hooks/subagent_stop.py'); root=next((x for x in [p,*p.parents] if (x/rel).is_file()), None); sys.exit(0) if root is None else None; sys.path.insert(0, str((root/rel).parent)); runpy.run_path(str(root/rel), run_name='__main__')\"",
             "timeout": 10,
             "type": "command"
           }
@@ -54,8 +54,8 @@
       {
         "hooks": [
           {
-            "command": "uv run python scripts/hooks/user_prompt_submit.py",
-            "timeout": 10,
+            "command": "uv run python -c \"from pathlib import Path; import runpy, sys; p=Path.cwd().resolve(); rel=Path('scripts/hooks/user_prompt_submit.py'); root=next((x for x in [p,*p.parents] if (x/rel).is_file()), None); sys.exit(0) if root is None else None; sys.path.insert(0, str((root/rel).parent)); runpy.run_path(str(root/rel), run_name='__main__')\"",
+            "timeout": 30,
             "type": "command"
           }
         ]

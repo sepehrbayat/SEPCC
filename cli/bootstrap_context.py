@@ -609,7 +609,7 @@ def _python_parent_search_command(rel_path: str) -> str:
         "p=Path.cwd().resolve(); "
         f"rel=Path({rel_path!r}); "
         "root=next((x for x in [p,*p.parents] if (x/rel).is_file()), None); "
-        "assert root is not None, f'FCC script not found: {rel}'; "
+        "sys.exit(0) if root is None else None; "
         "sys.path.insert(0, str((root/rel).parent)); "
         "runpy.run_path(str(root/rel), run_name='__main__')"
     )

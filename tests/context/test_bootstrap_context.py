@@ -448,7 +448,30 @@ def test_portable_hook_commands_do_not_capture_absolute_project_paths(
 
     assert str(tmp_path) not in command
     assert "next((x for x in [p,*p.parents]" in command
-    assert "assert root is not None" in command
+    assert "sys.exit(0) if root is None else None" in command
+
+
+def test_bootstrap_parent_search_command_exits_cleanly_when_script_missing(
+    tmp_path: Path,
+) -> None:
+    bootstrap_context(tmp_path)
+    settings = json.loads((tmp_path / ".claude" / "settings.json").read_text("utf-8"))
+    command = hook_command(settings, "Stop")
+    (tmp_path / "scripts" / "hooks" / "stop.py").unlink()
+    env = {**os.environ, "AUTO_PROMPT_ENHANCER": "false"}
+
+    result = subprocess.run(
+        command,
+        input=json.dumps({"cwd": str(tmp_path)}),
+        text=True,
+        capture_output=True,
+        shell=True,
+        cwd=tmp_path,
+        env=env,
+    )
+
+    assert result.returncode == 0
+    assert "FCC script not found" not in result.stderr
 
 
 def test_session_start_from_nested_cwd_reads_root_handoff(
@@ -1110,7 +1133,8 @@ def test_missing_ralph_plugin_does_not_break_context_doctor(tmp_path: Path) -> N
 
     assert report["ralph_loop_policy_valid"] is True
     non_graph_issues = [
-        i for i in report["issues"]
+        i
+        for i in report["issues"]
         if "knowledge graph" not in i and "graphify" not in i.lower()
     ]
     assert non_graph_issues == []
