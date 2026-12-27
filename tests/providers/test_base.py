@@ -10,11 +10,12 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import ValidationError
 
 from providers.base import BaseProvider, ProviderConfig
 
-
 # ── ProviderConfig construction ──────────────────────────────────────────
+
 
 def test_provider_config_minimal():
     """Minimal config requires only an API key."""
@@ -73,8 +74,8 @@ def test_provider_config_serializes_to_dict():
 
 
 def test_provider_config_rejects_missing_api_key():
-    with pytest.raises(Exception):  # pydantic ValidationError
-        ProviderConfig()
+    with pytest.raises(ValidationError, match="api_key"):
+        ProviderConfig.model_validate({})
 
 
 # ── _ConcreteProvider for testing BaseProvider ───────────────────────────
@@ -89,7 +90,9 @@ class _ConcreteProvider(BaseProvider):
     async def list_model_ids(self) -> frozenset[str]:
         return frozenset(["model-a"])
 
-    async def stream_response(self, request, input_tokens=0, *, request_id=None, thinking_enabled=None):
+    async def stream_response(
+        self, request, input_tokens=0, *, request_id=None, thinking_enabled=None
+    ):
         if False:
             yield ""
 

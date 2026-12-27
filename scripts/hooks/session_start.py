@@ -44,15 +44,18 @@ def _graph_context(root: object) -> str:
 def _changed_files(root) -> list[str]:
     """Return list of files changed since last commit, or empty list on failure."""
     import subprocess
+
     try:
         result = subprocess.run(
             ["git", "diff", "--name-only", "HEAD"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
             cwd=str(root),
         )
         if result.returncode == 0:
             return [f.strip() for f in result.stdout.splitlines() if f.strip()]
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         pass
     return []
 

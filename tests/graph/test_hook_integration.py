@@ -11,8 +11,10 @@ HOOKS_DIR = REPO_ROOT / "scripts" / "hooks"
 
 def _load_hook(name: str):
     import sys
+
     sys.path.insert(0, str(HOOKS_DIR))
     spec = importlib.util.spec_from_file_location(name, HOOKS_DIR / name)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

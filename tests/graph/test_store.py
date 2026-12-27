@@ -24,17 +24,19 @@ def test_create_tables(store: GraphStore) -> None:
 
 
 def test_insert_entity(store: GraphStore) -> None:
-    store.insert_entity({
-        "id": "src/auth.py::AuthManager",
-        "name": "AuthManager",
-        "type": "class",
-        "file": "src/auth.py",
-        "line": 42,
-        "community": "auth-infra",
-        "centrality": 0.87,
-        "docstring": "Central auth state",
-        "intents": ["HACK: mutates global state"],
-    })
+    store.insert_entity(
+        {
+            "id": "src/auth.py::AuthManager",
+            "name": "AuthManager",
+            "type": "class",
+            "file": "src/auth.py",
+            "line": 42,
+            "community": "auth-infra",
+            "centrality": 0.87,
+            "docstring": "Central auth state",
+            "intents": ["HACK: mutates global state"],
+        }
+    )
     store.commit()
     entity = store.get_entity("src/auth.py::AuthManager")
     assert entity is not None
@@ -58,12 +60,14 @@ def test_insert_entity_minimal(store: GraphStore) -> None:
 def test_insert_relation(store: GraphStore) -> None:
     store.insert_entity({"id": "a.py::A", "name": "A", "type": "class"})
     store.insert_entity({"id": "b.py::B", "name": "B", "type": "class"})
-    store.insert_relation({
-        "source": "a.py::A",
-        "target": "b.py::B",
-        "type": "CALLS",
-        "confidence": "EXTRACTED",
-    })
+    store.insert_relation(
+        {
+            "source": "a.py::A",
+            "target": "b.py::B",
+            "type": "CALLS",
+            "confidence": "EXTRACTED",
+        }
+    )
     store.commit()
     outgoing = store.get_outgoing_relations("a.py::A")
     assert len(outgoing) == 1
@@ -75,12 +79,14 @@ def test_insert_relation(store: GraphStore) -> None:
 
 
 def test_insert_community(store: GraphStore) -> None:
-    store.insert_community({
-        "id": "auth-infra",
-        "label": "Authentication & Identity",
-        "size": 12,
-        "central_nodes": ["AuthManager", "TokenStore"],
-    })
+    store.insert_community(
+        {
+            "id": "auth-infra",
+            "label": "Authentication & Identity",
+            "size": 12,
+            "central_nodes": ["AuthManager", "TokenStore"],
+        }
+    )
     store.commit()
     communities = store.get_communities()
     assert len(communities) == 1
@@ -111,7 +117,9 @@ def test_upsert_on_duplicate(store: GraphStore) -> None:
 
 def test_clear(store: GraphStore) -> None:
     store.insert_entity({"id": "a", "name": "A", "type": "class"})
-    store.insert_relation({"source": "a", "target": "a", "type": "SELF", "confidence": "EXTRACTED"})
+    store.insert_relation(
+        {"source": "a", "target": "a", "type": "SELF", "confidence": "EXTRACTED"}
+    )
     store.insert_community({"id": "c", "label": "C", "size": 1, "central_nodes": []})
     store.commit()
     assert store.entity_count() == 1
@@ -124,18 +132,22 @@ def test_clear(store: GraphStore) -> None:
 
 
 def test_fts_search(store: GraphStore) -> None:
-    store.insert_entity({
-        "id": "m.py::foo",
-        "name": "process_request",
-        "type": "function",
-        "docstring": "Handles incoming HTTP requests with auth",
-    })
-    store.insert_entity({
-        "id": "n.py::bar",
-        "name": "calculate_total",
-        "type": "function",
-        "docstring": "Sums order line items",
-    })
+    store.insert_entity(
+        {
+            "id": "m.py::foo",
+            "name": "process_request",
+            "type": "function",
+            "docstring": "Handles incoming HTTP requests with auth",
+        }
+    )
+    store.insert_entity(
+        {
+            "id": "n.py::bar",
+            "name": "calculate_total",
+            "type": "function",
+            "docstring": "Sums order line items",
+        }
+    )
     store.commit()
     # "process" appears in a name so the LIKE fallback path also works
     results = store.search_fts("process", limit=10)
@@ -153,12 +165,14 @@ def test_fts_search_no_results(store: GraphStore) -> None:
 
 def test_fts_search_docstring_only(store: GraphStore) -> None:
     """FTS5 must find text that only appears in docstring, not in name."""
-    store.insert_entity({
-        "id": "p.py::handler",
-        "name": "handler",
-        "type": "function",
-        "docstring": "Implements OAuth2 token exchange",
-    })
+    store.insert_entity(
+        {
+            "id": "p.py::handler",
+            "name": "handler",
+            "type": "function",
+            "docstring": "Implements OAuth2 token exchange",
+        }
+    )
     store.commit()
     # "OAuth2" only appears in docstring — verifies FTS5 triggers work
     results = store.search_fts("OAuth2", limit=10)
@@ -175,7 +189,9 @@ def test_double_close_no_error(store: GraphStore) -> None:
 def test_top_by_centrality(store: GraphStore) -> None:
     store.insert_entity({"id": "a", "name": "low", "type": "class", "centrality": 0.1})
     store.insert_entity({"id": "b", "name": "mid", "type": "class", "centrality": 0.5})
-    store.insert_entity({"id": "c", "name": "high", "type": "class", "centrality": 0.99})
+    store.insert_entity(
+        {"id": "c", "name": "high", "type": "class", "centrality": 0.99}
+    )
     store.insert_entity({"id": "d", "name": "none", "type": "class"})
     store.commit()
     top = store.get_top_by_centrality(limit=10)
@@ -186,8 +202,12 @@ def test_top_by_centrality(store: GraphStore) -> None:
 
 
 def test_top_by_centrality_scoped(store: GraphStore) -> None:
-    store.insert_entity({"id": "a", "name": "A", "type": "class", "community": "x", "centrality": 0.9})
-    store.insert_entity({"id": "b", "name": "B", "type": "class", "community": "y", "centrality": 0.5})
+    store.insert_entity(
+        {"id": "a", "name": "A", "type": "class", "community": "x", "centrality": 0.9}
+    )
+    store.insert_entity(
+        {"id": "b", "name": "B", "type": "class", "community": "y", "centrality": 0.5}
+    )
     store.commit()
     top = store.get_top_by_centrality(limit=10, community="x")
     assert len(top) == 1
@@ -209,8 +229,12 @@ def test_connection_count(store: GraphStore) -> None:
     store.insert_entity({"id": "a", "name": "A", "type": "class"})
     store.insert_entity({"id": "b", "name": "B", "type": "class"})
     store.insert_entity({"id": "c", "name": "C", "type": "class"})
-    store.insert_relation({"source": "a", "target": "b", "type": "CALLS", "confidence": "EXTRACTED"})
-    store.insert_relation({"source": "c", "target": "a", "type": "IMPORTS", "confidence": "EXTRACTED"})
+    store.insert_relation(
+        {"source": "a", "target": "b", "type": "CALLS", "confidence": "EXTRACTED"}
+    )
+    store.insert_relation(
+        {"source": "c", "target": "a", "type": "IMPORTS", "confidence": "EXTRACTED"}
+    )
     store.commit()
     assert store.connection_count("a") == 2
     assert store.connection_count("b") == 1
@@ -226,34 +250,38 @@ def test_version_tracking(store: GraphStore) -> None:
 
 def test_empty_intents_preserved_round_trip(store: GraphStore) -> None:
     """B9: Empty intents list must survive round-trip as [], not become NULL."""
-    store.insert_entity({
-        "id": "mod.py::E",
-        "name": "E",
-        "type": "class",
-        "intents": [],  # Explicitly empty
-    })
+    store.insert_entity(
+        {
+            "id": "mod.py::E",
+            "name": "E",
+            "type": "class",
+            "intents": [],  # Explicitly empty
+        }
+    )
     store.commit()
     e = store.get_entity("mod.py::E")
     assert e is not None
-    assert e["intents"] == [], (
-        f"Empty intents should be [] but got {e['intents']!r}"
-    )
+    assert e["intents"] == [], f"Empty intents should be [] but got {e['intents']!r}"
 
 
 def test_fts5_minus_operator_escaped(store: GraphStore) -> None:
     """B10: FTS5 - (NOT operator) must be escaped to avoid 're-export' → 're NOT export'."""
-    store.insert_entity({
-        "id": "lib.py::re_export",
-        "name": "re-export",
-        "type": "function",
-        "docstring": "Re-exports module symbols",
-    })
-    store.insert_entity({
-        "id": "lib.py::nothing",
-        "name": "nothing_related",
-        "type": "function",
-        "docstring": "Completely unrelated to exports",
-    })
+    store.insert_entity(
+        {
+            "id": "lib.py::re_export",
+            "name": "re-export",
+            "type": "function",
+            "docstring": "Re-exports module symbols",
+        }
+    )
+    store.insert_entity(
+        {
+            "id": "lib.py::nothing",
+            "name": "nothing_related",
+            "type": "function",
+            "docstring": "Completely unrelated to exports",
+        }
+    )
     store.commit()
     results = store.search_fts("re-export", limit=10)
     assert len(results) >= 1, "Search for 're-export' returned no results"
@@ -264,12 +292,14 @@ def test_fts5_minus_operator_escaped(store: GraphStore) -> None:
 
 def test_fts5_like_fallback_searches_docstring(store: GraphStore) -> None:
     """B11: LIKE fallback should find entities by docstring, not just name."""
-    store.insert_entity({
-        "id": "x.py::Handler",
-        "name": "Handler",
-        "type": "class",
-        "docstring": "Manages OAuth2 token lifecycle",
-    })
+    store.insert_entity(
+        {
+            "id": "x.py::Handler",
+            "name": "Handler",
+            "type": "class",
+            "docstring": "Manages OAuth2 token lifecycle",
+        }
+    )
     store.commit()
     # If FTS5 available, this tests FTS5. Otherwise tests LIKE fallback.
     results = store.search_fts("OAuth2", limit=10)
@@ -286,24 +316,30 @@ def test_insert_entity_skips_empty_id(store: GraphStore) -> None:
 
 def test_fts5_or_fallback_for_partial_token_match(store: GraphStore) -> None:
     """OR-fallback: search with 2+ tokens where only one matches must still return results."""
-    store.insert_entity({
-        "id": "providers::circuit_failure",
-        "name": "PROVIDER_CIRCUIT_FAILURE_THRESHOLD",
-        "type": "code",
-        "docstring": "Number of failures before opening circuit",
-    })
-    store.insert_entity({
-        "id": "providers::cooldown",
-        "name": "PROVIDER_CIRCUIT_COOLDOWN_SECONDS",
-        "type": "code",
-        "docstring": "Circuit cooldown period",
-    })
-    store.insert_entity({
-        "id": "other::unrelated",
-        "name": "completely_unrelated",
-        "type": "code",
-        "docstring": "Nothing at all to do with this topic",
-    })
+    store.insert_entity(
+        {
+            "id": "providers::circuit_failure",
+            "name": "PROVIDER_CIRCUIT_FAILURE_THRESHOLD",
+            "type": "code",
+            "docstring": "Number of failures before opening circuit",
+        }
+    )
+    store.insert_entity(
+        {
+            "id": "providers::cooldown",
+            "name": "PROVIDER_CIRCUIT_COOLDOWN_SECONDS",
+            "type": "code",
+            "docstring": "Circuit cooldown period",
+        }
+    )
+    store.insert_entity(
+        {
+            "id": "other::unrelated",
+            "name": "completely_unrelated",
+            "type": "code",
+            "docstring": "Nothing at all to do with this topic",
+        }
+    )
     store.commit()
 
     # "circuit_breaker" → tokens ["circuit", "breaker"]

@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from freezegun import freeze_time
@@ -20,8 +19,10 @@ from hypothesis import strategies as st
 @pytest.fixture(autouse=True)
 def _zero_sleep(monkeypatch):
     """Patch asyncio.sleep globally so recovery tests never actually wait."""
+
     async def _instant(duration):
         pass
+
     monkeypatch.setattr(asyncio, "sleep", _instant)
 
 
@@ -29,8 +30,8 @@ def _zero_sleep(monkeypatch):
 # 1. CIRCUIT BREAKER — freezegun + hypothesis
 # ═════════════════════════════════════════════════════════════════════════════
 
-class TestCircuitBreaker:
 
+class TestCircuitBreaker:
     @given(
         failures=st.integers(min_value=0, max_value=8),
         recovery_delay=st.floats(min_value=0.0, max_value=120.0),
@@ -38,8 +39,8 @@ class TestCircuitBreaker:
     @settings(max_examples=80, deadline=1000)
     def test_circuit_state_transitions(self, failures, recovery_delay):
         from providers.health import (
-            PROVIDER_CIRCUIT_FAILURE_THRESHOLD,
             PROVIDER_CIRCUIT_COOLDOWN_SECONDS,
+            PROVIDER_CIRCUIT_FAILURE_THRESHOLD,
             ProviderHealth,
         )
 
@@ -49,7 +50,9 @@ class TestCircuitBreaker:
             if failures >= PROVIDER_CIRCUIT_FAILURE_THRESHOLD:
                 health.consecutive_failures = failures
                 health.status = "circuit_open"
-                health.circuit_open_until = time.time() + PROVIDER_CIRCUIT_COOLDOWN_SECONDS
+                health.circuit_open_until = (
+                    time.time() + PROVIDER_CIRCUIT_COOLDOWN_SECONDS
+                )
             else:
                 health.consecutive_failures = failures
                 health.status = "unhealthy" if failures else "unknown"
@@ -59,8 +62,12 @@ class TestCircuitBreaker:
                 assert health.is_available()
 
     @given(
-        cooldown=st.floats(min_value=1.0, max_value=120.0, allow_nan=False, allow_infinity=False),
-        elapsed=st.floats(min_value=0.0, max_value=180.0, allow_nan=False, allow_infinity=False),
+        cooldown=st.floats(
+            min_value=1.0, max_value=120.0, allow_nan=False, allow_infinity=False
+        ),
+        elapsed=st.floats(
+            min_value=0.0, max_value=180.0, allow_nan=False, allow_infinity=False
+        ),
     )
     @settings(max_examples=80, deadline=1000)
     def test_cooldown_boundary(self, cooldown, elapsed):
@@ -119,8 +126,8 @@ class TestCircuitBreaker:
 #    asyncio.sleep patched globally via autouse fixture → instant execution
 # ═════════════════════════════════════════════════════════════════════════════
 
-class TestRecoveryPipeline:
 
+class TestRecoveryPipeline:
     @pytest.mark.asyncio
     @given(
         fail_count=st.integers(min_value=1, max_value=4),
@@ -128,12 +135,15 @@ class TestRecoveryPipeline:
         max_retries=st.integers(min_value=1, max_value=3),
     )
     @settings(
-        max_examples=50, deadline=2000,
+        max_examples=50,
+        deadline=2000,
         suppress_health_check=[HealthCheck.function_scoped_fixture],
     )
-    async def test_recovery_behavior_recoverable(self, mocker, fail_count, error_type, max_retries):
-        from providers.recovery import ProviderRecovery
+    async def test_recovery_behavior_recoverable(
+        self, mocker, fail_count, error_type, max_retries
+    ):
         from providers.exceptions import RateLimitError, ServiceUnavailableError
+        from providers.recovery import ProviderRecovery
 
         exc_map = {
             "transient": RateLimitError("rate limited"),
@@ -153,8 +163,10 @@ class TestRecoveryPipeline:
             return "ok"
 
         result = await recovery.try_call(
-            provider_id="test", operation=operation,
-            on_success=on_success, on_failure=on_failure,
+            provider_id="test",
+            operation=operation,
+            on_success=on_success,
+            on_failure=on_failure,
         )
 
         if fail_count <= max_retries:
@@ -165,8 +177,8 @@ class TestRecoveryPipeline:
 
     @pytest.mark.asyncio
     async def test_fatal_error_never_retries(self, mocker):
-        from providers.recovery import ProviderRecovery
         from providers.exceptions import AuthenticationError
+        from providers.recovery import ProviderRecovery
 
         recovery = ProviderRecovery(max_retries=3)
         call_count = [0]
@@ -177,7 +189,8 @@ class TestRecoveryPipeline:
             raise AuthenticationError("bad token")
 
         result = await recovery.try_call(
-            provider_id="test", operation=operation,
+            provider_id="test",
+            operation=operation,
             on_success=on_success,
         )
         assert call_count[0] == 1
@@ -187,8 +200,8 @@ class TestRecoveryPipeline:
 
     @pytest.mark.asyncio
     async def test_backoff_grows_monotonically(self, mocker):
-        from providers.recovery import ProviderRecovery
         from providers.exceptions import RateLimitError
+        from providers.recovery import ProviderRecovery
 
         recovery = ProviderRecovery(max_retries=3)
         counter = [0]
@@ -198,7 +211,8 @@ class TestRecoveryPipeline:
             raise RateLimitError("always")
 
         result = await recovery.try_call(
-            provider_id="test", operation=fail_always,
+            provider_id="test",
+            operation=fail_always,
         )
 
         assert not result.success
@@ -207,12 +221,13 @@ class TestRecoveryPipeline:
     @pytest.mark.asyncio
     @given(call_count=st.integers(min_value=1, max_value=3))
     @settings(
-        max_examples=20, deadline=2000,
+        max_examples=20,
+        deadline=2000,
         suppress_health_check=[HealthCheck.function_scoped_fixture],
     )
     async def test_recovery_callback_counts(self, mocker, call_count):
-        from providers.recovery import ProviderRecovery
         from providers.exceptions import ServiceUnavailableError
+        from providers.recovery import ProviderRecovery
 
         recovery = ProviderRecovery(max_retries=call_count + 1)
         on_success = mocker.Mock()
@@ -226,8 +241,10 @@ class TestRecoveryPipeline:
             return "done"
 
         result = await recovery.try_call(
-            provider_id="test", operation=op,
-            on_success=on_success, on_failure=on_failure,
+            provider_id="test",
+            operation=op,
+            on_success=on_success,
+            on_failure=on_failure,
         )
         assert result.success
         assert on_failure.call_count == call_count
@@ -238,14 +255,18 @@ class TestRecoveryPipeline:
 # 3. ERROR CLASSIFICATION — hypothesis
 # ═════════════════════════════════════════════════════════════════════════════
 
-class TestErrorClassification:
 
+class TestErrorClassification:
     def test_all_sepcc_exceptions_classify_correctly(self):
-        from providers.recovery import classify_error, ErrorClass
         from providers.exceptions import (
-            AuthenticationError, InvalidRequestError, ProviderError,
-            RateLimitError, ServiceUnavailableError, UnknownProviderTypeError,
+            AuthenticationError,
+            InvalidRequestError,
+            ProviderError,
+            RateLimitError,
+            ServiceUnavailableError,
+            UnknownProviderTypeError,
         )
+        from providers.recovery import ErrorClass, classify_error
 
         assert classify_error(RateLimitError("")) == ErrorClass.TRANSIENT
         assert classify_error(ServiceUnavailableError("")) == ErrorClass.CIRCUIT
@@ -258,14 +279,21 @@ class TestErrorClassification:
         assert classify_error(ConnectionError("refused")) == ErrorClass.CIRCUIT
 
     def test_http_status_classification(self):
-        from providers.recovery import classify_error, ErrorClass
         import httpx
+
+        from providers.recovery import ErrorClass, classify_error
 
         def check(code, expected):
             resp = httpx.Response(code)
             resp._content = b""
-            exc = httpx.HTTPStatusError("err", request=None, response=resp)
-            assert classify_error(exc) == expected, f"HTTP {code} -> {classify_error(exc)}, expected {expected}"
+            exc = httpx.HTTPStatusError(
+                "err",
+                request=httpx.Request("GET", "https://example.com"),
+                response=resp,
+            )
+            assert classify_error(exc) == expected, (
+                f"HTTP {code} -> {classify_error(exc)}, expected {expected}"
+            )
 
         check(429, ErrorClass.TRANSIENT)
         check(401, ErrorClass.FATAL)
@@ -280,12 +308,15 @@ class TestErrorClassification:
     @given(code=st.integers(min_value=100, max_value=599))
     @settings(max_examples=100, deadline=1000)
     def test_any_http_code_does_not_crash(self, code):
-        from providers.recovery import classify_error, ErrorClass
         import httpx
+
+        from providers.recovery import ErrorClass, classify_error
 
         resp = httpx.Response(code)
         resp._content = b""
-        exc = httpx.HTTPStatusError("err", request=None, response=resp)
+        exc = httpx.HTTPStatusError(
+            "err", request=httpx.Request("GET", "https://example.com"), response=resp
+        )
         result = classify_error(exc)
         assert result in (ErrorClass.TRANSIENT, ErrorClass.CIRCUIT, ErrorClass.FATAL)
 
@@ -294,8 +325,8 @@ class TestErrorClassification:
 # 4. SESSION TIMESTAMPS — freezegun
 # ═════════════════════════════════════════════════════════════════════════════
 
-class TestSessionTimestamps:
 
+class TestSessionTimestamps:
     def test_parse_timestamp_handles_all_formats(self):
         from cli.session_registry import parse_timestamp
 
@@ -307,7 +338,7 @@ class TestSessionTimestamps:
         ]:
             result = parse_timestamp(val)
             assert result is not None, f"Should parse: {val!r}"
-            assert result.tzinfo == timezone.utc
+            assert result.tzinfo == UTC
 
         # Invalid formats
         for val in ["", None, "not-a-date"]:
@@ -319,19 +350,21 @@ class TestSessionTimestamps:
 
         db = tmp_path / "s.sqlite"
         conn = sqlite3.connect(str(db))
-        conn.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, started TEXT)")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, started TEXT)"
+        )
 
         with freeze_time("2026-01-01 12:00:00"):
             conn.execute(
                 "INSERT OR REPLACE INTO sessions VALUES ('s1', ?)",
-                (datetime.now(timezone.utc).isoformat(),),
+                (datetime.now(UTC).isoformat(),),
             )
             conn.commit()
 
         with freeze_time("2026-01-01 14:00:00"):
             row = conn.execute("SELECT started FROM sessions WHERE id='s1'").fetchone()
             started = datetime.fromisoformat(row[0])
-            age = datetime.now(timezone.utc) - started
+            age = datetime.now(UTC) - started
             assert age > timedelta(hours=1)
             assert age < timedelta(hours=3)
 
@@ -339,7 +372,8 @@ class TestSessionTimestamps:
 
     @given(delta_minutes=st.integers(min_value=10, max_value=400))
     @settings(
-        max_examples=20, deadline=2000,
+        max_examples=20,
+        deadline=2000,
         suppress_health_check=[HealthCheck.function_scoped_fixture],
     )
     def test_session_age_computation(self, tmp_path, delta_minutes):
@@ -347,12 +381,14 @@ class TestSessionTimestamps:
 
         db = tmp_path / "s.sqlite"
         conn = sqlite3.connect(str(db))
-        conn.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, started TEXT)")
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, started TEXT)"
+        )
 
         with freeze_time("2026-01-01 12:00:00") as frozen:
             conn.execute(
                 "INSERT OR REPLACE INTO sessions VALUES ('s1', ?)",
-                (datetime.now(timezone.utc).isoformat(),),
+                (datetime.now(UTC).isoformat(),),
             )
             conn.commit()
 
@@ -360,7 +396,7 @@ class TestSessionTimestamps:
 
             row = conn.execute("SELECT started FROM sessions WHERE id='s1'").fetchone()
             started = datetime.fromisoformat(row[0])
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             age_s = (now - started).total_seconds()
             expected_s = delta_minutes * 60
 
@@ -373,17 +409,18 @@ class TestSessionTimestamps:
 # 5. RECOVERY EDGE CASES — hypothesis (zero-sleep via autouse fixture)
 # ═════════════════════════════════════════════════════════════════════════════
 
-class TestRecoveryEdgeCases:
 
+class TestRecoveryEdgeCases:
     @pytest.mark.asyncio
     @given(max_retries=st.integers(min_value=0, max_value=4))
     @settings(
-        max_examples=15, deadline=2000,
+        max_examples=15,
+        deadline=2000,
         suppress_health_check=[HealthCheck.function_scoped_fixture],
     )
     async def test_max_retries_edge(self, mocker, max_retries):
-        from providers.recovery import ProviderRecovery
         from providers.exceptions import RateLimitError
+        from providers.recovery import ProviderRecovery
 
         recovery = ProviderRecovery(max_retries=max_retries)
         call_count = [0]
@@ -399,12 +436,13 @@ class TestRecoveryEdgeCases:
     @pytest.mark.asyncio
     @given(fail_count=st.integers(min_value=1, max_value=3))
     @settings(
-        max_examples=10, deadline=2000,
+        max_examples=10,
+        deadline=2000,
         suppress_health_check=[HealthCheck.function_scoped_fixture],
     )
     async def test_transient_always_retried(self, mocker, fail_count):
-        from providers.recovery import ProviderRecovery
         from providers.exceptions import RateLimitError
+        from providers.recovery import ProviderRecovery
 
         recovery = ProviderRecovery(max_retries=fail_count)
         counter = [0]
@@ -424,8 +462,8 @@ class TestRecoveryEdgeCases:
 # 6. RECOVERY RESULT INVARIANTS — hypothesis
 # ═════════════════════════════════════════════════════════════════════════════
 
-class TestRecoveryResultInvariants:
 
+class TestRecoveryResultInvariants:
     @given(
         success=st.booleans(),
         error_class=st.sampled_from(["TRANSIENT", "CIRCUIT", "FATAL"]),
@@ -436,7 +474,7 @@ class TestRecoveryResultInvariants:
     def test_recovery_result_field_consistency(
         self, success, error_class, attempts, elapsed_ms
     ):
-        from providers.recovery import RecoveryResult, ErrorClass, RecoveryAction
+        from providers.recovery import ErrorClass, RecoveryAction, RecoveryResult
 
         action = RecoveryAction.RETRY if success else RecoveryAction.ESCALATE
         result = RecoveryResult(

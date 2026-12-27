@@ -70,14 +70,18 @@ def load_graph(root: Path) -> GraphStore:
 
         for node in nodes:
             if not isinstance(node, dict):
-                raise GraphLoadError(f"graph.json 'nodes' element must be a dict, got: {type(node).__name__}")
+                raise GraphLoadError(
+                    f"graph.json 'nodes' element must be a dict, got: {type(node).__name__}"
+                )
             _validate_node(node)
             entity = _normalize_node(node)
             store.insert_entity(entity)
 
         for edge in edges:
             if not isinstance(edge, dict):
-                raise GraphLoadError(f"graph.json 'edges' element must be a dict, got: {type(edge).__name__}")
+                raise GraphLoadError(
+                    f"graph.json 'edges' element must be a dict, got: {type(edge).__name__}"
+                )
             _validate_edge(edge)
             rel = _normalize_edge(edge)
             store.insert_relation(rel)
@@ -85,7 +89,9 @@ def load_graph(root: Path) -> GraphStore:
         if isinstance(communities, list):
             for comm in communities:
                 if not isinstance(comm, dict):
-                    raise GraphLoadError(f"graph.json 'communities' element must be a dict, got: {type(comm).__name__}")
+                    raise GraphLoadError(
+                        f"graph.json 'communities' element must be a dict, got: {type(comm).__name__}"
+                    )
                 _validate_community(comm)
                 store.insert_community(comm)
         elif not communities:
@@ -101,6 +107,7 @@ def load_graph(root: Path) -> GraphStore:
         # Track version: use mtime as version string
         mtime = path.stat().st_mtime
         from datetime import UTC, datetime
+
         version = datetime.fromtimestamp(mtime, UTC).isoformat()
         store.set_version(version)
 
@@ -193,12 +200,14 @@ def _derive_communities_from_nodes(
             comm_counts[str(node["community"])] += 1
 
     for comm_id, size in comm_counts.items():
-        store.insert_community({
-            "id": comm_id,
-            "label": f"Community {comm_id}",
-            "size": size,
-            "central_nodes": [],
-        })
+        store.insert_community(
+            {
+                "id": comm_id,
+                "label": f"Community {comm_id}",
+                "size": size,
+                "central_nodes": [],
+            }
+        )
 
 
 def _save_entity_snapshot(
@@ -211,11 +220,15 @@ def _save_entity_snapshot(
     and modified entities.
     """
     import json as _json
+
     snapshot = {
-        str(n["id"]): {"name": n.get("label") or n.get("name", n["id"]),
-                       "type": n.get("file_type") or n.get("type", "unknown"),
-                       "file": n.get("source_file") or n.get("file")}
-        for n in nodes if isinstance(n, dict) and n.get("id")
+        str(n["id"]): {
+            "name": n.get("label") or n.get("name", n["id"]),
+            "type": n.get("file_type") or n.get("type", "unknown"),
+            "file": n.get("source_file") or n.get("file"),
+        }
+        for n in nodes
+        if isinstance(n, dict) and n.get("id")
     }
     store.meta_set("entity_snapshot", _json.dumps(snapshot, separators=(",", ":")))
     store.meta_set("entity_snapshot_count", str(len(snapshot)))
@@ -230,15 +243,14 @@ def _run_enrichment(root: Path, store: GraphStore) -> None:
     """
     try:
         from core.graph.enrich import enrich_store
+
         enriched = enrich_store(root, store)
         store.meta_set("enrichment_count", str(enriched))
     except Exception:
         pass  # Enrichment is optional
 
 
-def _compute_centrality(
-    nodes: list[dict[str, Any]], store: GraphStore
-) -> None:
+def _compute_centrality(nodes: list[dict[str, Any]], store: GraphStore) -> None:
     """Compute directional degree centrality from the raw graph topology.
 
     graphify AST-only extraction does not assign centrality.  This computes:
@@ -247,7 +259,7 @@ def _compute_centrality(
       This is the architecturally meaningful "god node" metric: high in-degree
       means many things depend on you, so changing you has wide blast radius.
     - **out_degree** — how many relations point FROM this entity (its deps).
-    - **centrality** — normalised 0–1 based on *in-degree* (dependents), which
+    - **centrality** — normalised 0 to 1 based on *in-degree* (dependents), which
       correctly identifies entities that are depended upon by many others.
 
     All three are stored in the entities table.

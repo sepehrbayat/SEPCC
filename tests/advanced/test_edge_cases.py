@@ -11,7 +11,6 @@ import json
 import os
 import sqlite3
 import subprocess
-import sys
 import tempfile
 import threading
 from datetime import UTC, datetime
@@ -23,28 +22,20 @@ from core.debugger.report import (
     DebugReport,
     DebugReportMeta,
     Finding,
-    FixEntry,
     FixReport,
     now_iso,
 )
 from core.debugger.trigger import (
-    _capture_pending_task,
-    _format_pipeline_injection,
     _has_pending_queue,
     _lockfile_exists,
-    _pid_is_alive,
     _pop_next_pending,
-    _query_last_session,
-    _slugify,
     _tasks_are_same,
     debugger_pipeline_context,
     detect_task_transition,
-    get_last_completed_task,
 )
 from core.graph.loader import GraphLoadError, load_graph
 from core.graph.query import GraphQuery
 from core.graph.store import GraphStore
-
 
 # ═════════════════════════════════════════════════════════════════════════════
 # TEST 1: FTS5 special-character injection
@@ -55,32 +46,36 @@ def test_fts5_special_characters_dont_crash_store(tmp_path: Path) -> None:
     """FTS5 has reserved characters (*, ", ^, etc.) that cause query
     parse errors if not escaped. Verify the store handles them."""
     store = GraphStore(tmp_path)
-    store.insert_entity({
-        "id": "x::test",
-        "name": "test_searchable_entity",
-        "type": "class",
-        "docstring": "Entity with unicode: \U0001f4a9 and em-dash —",
-    })
+    store.insert_entity(
+        {
+            "id": "x::test",
+            "name": "test_searchable_entity",
+            "type": "class",
+            "docstring": "Entity with unicode: \U0001f4a9 and em-dash —",
+        }
+    )
     store.commit()
 
     # These characters are FTS5 syntax: *, ", ^, (, ), ~, NEAR
     dangerous_queries = [
-        'SELECT * FROM entities',   # SQL keyword embedded
-        'DROP TABLE',                # SQL DDL
-        'entity" OR 1=1--',          # SQL injection attempt
-        "entity' OR '1'='1",         # SQL injection via single quote
-        '*',                          # FTS5 prefix wildcard
-        '"quoted phrase"',            # FTS5 phrase delimiter
-        'NEAR(term1, term2)',        # FTS5 proximity operator
-        '^prefix',                    # FTS5 prefix match
-        '(' * 1000,                  # Stack-busting parens
-        '\x00byte',                   # Null byte injection
-        '\r\n\t\b\f',                # Control characters
+        "SELECT * FROM entities",  # SQL keyword embedded
+        "DROP TABLE",  # SQL DDL
+        'entity" OR 1=1--',  # SQL injection attempt
+        "entity' OR '1'='1",  # SQL injection via single quote
+        "*",  # FTS5 prefix wildcard
+        '"quoted phrase"',  # FTS5 phrase delimiter
+        "NEAR(term1, term2)",  # FTS5 proximity operator
+        "^prefix",  # FTS5 prefix match
+        "(" * 1000,  # Stack-busting parens
+        "\x00byte",  # Null byte injection
+        "\r\n\t\b\f",  # Control characters
     ]
     for query in dangerous_queries:
         # Must not raise — should return results or empty, never crash
         results = store.search_fts(query, limit=10)
-        assert isinstance(results, list), f"search_fts({query!r}) returned {type(results)}"
+        assert isinstance(results, list), (
+            f"search_fts({query!r}) returned {type(results)}"
+        )
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -96,14 +91,18 @@ def test_duplicate_relations_dont_corrupt_graph(tmp_path: Path) -> None:
     store.insert_entity({"id": "b.py::B", "name": "B", "type": "class"})
 
     for _ in range(3):  # Three identical inserts
-        store.insert_relation({
-            "source": "a.py::A", "target": "b.py::B",
-            "type": "CALLS", "confidence": "EXTRACTED",
-        })
+        store.insert_relation(
+            {
+                "source": "a.py::A",
+                "target": "b.py::B",
+                "type": "CALLS",
+                "confidence": "EXTRACTED",
+            }
+        )
     store.commit()
 
-    outgoing = store.get_outgoing_relations("a.py::A")
-    incoming = store.get_incoming_relations("b.py::B")
+    store.get_outgoing_relations("a.py::A")
+    store.get_incoming_relations("b.py::B")
 
     # Bug check: duplicates inflate counts
     assert store.relation_count() <= 3, (
@@ -163,16 +162,22 @@ def test_pathological_entity_ids(tmp_path: Path) -> None:
     pathological_ids = [
         "file::with::double::colons",
         "file.py::ClassWith\ttab",
-        "a" * 500,                         # Very long ID
+        "a" * 500,  # Very long ID
         "path/with/slashes/file.py::Class",
-        "weird\0null\x01bytes::entity",     # Control chars
-        "unicode_☃_snowman::Klass",    # Unicode in path
-        ":::",                              # All delimiters
-        "",                                 # Empty string (should be skipped)
+        "weird\0null\x01bytes::entity",  # Control chars
+        "unicode_☃_snowman::Klass",  # Unicode in path
+        ":::",  # All delimiters
+        "",  # Empty string (should be skipped)
     ]
     for eid in pathological_ids:
         if eid:  # Empty ID should be handled
-            store.insert_entity({"id": eid, "name": eid.split("::")[-1] if "::" in eid else eid, "type": "unknown"})
+            store.insert_entity(
+                {
+                    "id": eid,
+                    "name": eid.split("::")[-1] if "::" in eid else eid,
+                    "type": "unknown",
+                }
+            )
     store.commit()
 
     for eid in pathological_ids:
@@ -195,11 +200,39 @@ def test_circular_dependency_impact_terminates(tmp_path: Path) -> None:
     must terminate without infinite loops."""
     store = GraphStore(tmp_path)
     for eid in ("a.py::A", "b.py::B", "c.py::C"):
-        store.insert_entity({"id": eid, "name": eid.split("::")[-1], "type": "class", "file": eid.split("::")[0]})
+        store.insert_entity(
+            {
+                "id": eid,
+                "name": eid.split("::")[-1],
+                "type": "class",
+                "file": eid.split("::")[0],
+            }
+        )
     # Circular: A→B→C→A
-    store.insert_relation({"source": "a.py::A", "target": "b.py::B", "type": "CALLS", "confidence": "EXTRACTED"})
-    store.insert_relation({"source": "b.py::B", "target": "c.py::C", "type": "CALLS", "confidence": "EXTRACTED"})
-    store.insert_relation({"source": "c.py::C", "target": "a.py::A", "type": "CALLS", "confidence": "EXTRACTED"})
+    store.insert_relation(
+        {
+            "source": "a.py::A",
+            "target": "b.py::B",
+            "type": "CALLS",
+            "confidence": "EXTRACTED",
+        }
+    )
+    store.insert_relation(
+        {
+            "source": "b.py::B",
+            "target": "c.py::C",
+            "type": "CALLS",
+            "confidence": "EXTRACTED",
+        }
+    )
+    store.insert_relation(
+        {
+            "source": "c.py::C",
+            "target": "a.py::A",
+            "type": "CALLS",
+            "confidence": "EXTRACTED",
+        }
+    )
     store.commit()
 
     query = GraphQuery(store)
@@ -228,9 +261,24 @@ def test_non_finite_centrality_handled(tmp_path: Path) -> None:
     graph_dir.mkdir(parents=True)
     data = {
         "nodes": [
-            {"id": "nan_node", "name": "NaNNode", "type": "class", "centrality": float("nan")},
-            {"id": "inf_node", "name": "InfNode", "type": "class", "centrality": float("inf")},
-            {"id": "neg_inf", "name": "NegInf", "type": "class", "centrality": float("-inf")},
+            {
+                "id": "nan_node",
+                "name": "NaNNode",
+                "type": "class",
+                "centrality": float("nan"),
+            },
+            {
+                "id": "inf_node",
+                "name": "InfNode",
+                "type": "class",
+                "centrality": float("inf"),
+            },
+            {
+                "id": "neg_inf",
+                "name": "NegInf",
+                "type": "class",
+                "centrality": float("-inf"),
+            },
             {"id": "normal", "name": "Normal", "type": "class", "centrality": 0.5},
         ],
         "edges": [],
@@ -259,7 +307,7 @@ def test_combined_hook_injection_within_limits() -> None:
     budget = _shared.MAX_CONTEXT_CHARS
 
     # Simulate maximum-size outputs from each injector
-    max_enhancement = _shared.MAX_ENHANCED_PROMPT_CONTEXT_CHARS  # 2400
+    assert budget >= _shared.MAX_ENHANCED_PROMPT_CONTEXT_CHARS
 
     # Routing hint max
     routing = _shared.prompt_routing_hint(
@@ -273,7 +321,7 @@ def test_combined_hook_injection_within_limits() -> None:
 
     # The critical check: does _shared.emit_hook_json truncate? (it should)
     # Verify the truncation at MAX_CONTEXT_CHARS boundary
-    huge_input = "x" * (budget + 100)
+
     # _shared.MAX_CONTEXT_CHARS is 3600 — emit_hook_json must clip
     batch = budget
     assert batch <= 3600, f"Batch too large: {batch}"
@@ -288,8 +336,23 @@ def test_self_referential_entity_neighbors(tmp_path: Path) -> None:
     """Entity with a self-loop should not appear in its own neighbor
     results (or should appear exactly once)."""
     store = GraphStore(tmp_path)
-    store.insert_entity({"id": "x.py::Recurse", "name": "Recurse", "type": "class", "community": "solo", "centrality": 0.5})
-    store.insert_relation({"source": "x.py::Recurse", "target": "x.py::Recurse", "type": "CALLS_SELF", "confidence": "EXTRACTED"})
+    store.insert_entity(
+        {
+            "id": "x.py::Recurse",
+            "name": "Recurse",
+            "type": "class",
+            "community": "solo",
+            "centrality": 0.5,
+        }
+    )
+    store.insert_relation(
+        {
+            "source": "x.py::Recurse",
+            "target": "x.py::Recurse",
+            "type": "CALLS_SELF",
+            "confidence": "EXTRACTED",
+        }
+    )
     store.commit()
 
     query = GraphQuery(store)
@@ -315,27 +378,35 @@ def test_mcp_server_missing_required_arguments() -> None:
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
-        "mcp", Path(__file__).resolve().parents[2] / "scripts" / "graph" / "mcp_server.py"
+        "mcp",
+        Path(__file__).resolve().parents[2] / "scripts" / "graph" / "mcp_server.py",
     )
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
     # tools/call with no arguments at all
-    response = module._handle_request({
-        "method": "tools/call",
-        "params": {"name": "fcc_graph_search"},
-        "id": 1,
-    })
+    response = module._handle_request(
+        {
+            "method": "tools/call",
+            "params": {"name": "fcc_graph_search"},
+            "id": 1,
+        }
+    )
     # Must not be a server error (-32603) — should be a graceful response
     if "error" in response:
-        assert response["error"]["code"] != -32603, f"Server crash on missing args: {response}"
+        assert response["error"]["code"] != -32603, (
+            f"Server crash on missing args: {response}"
+        )
 
     # tools/call with empty arguments dict
-    response2 = module._handle_request({
-        "method": "tools/call",
-        "params": {"name": "fcc_graph_search", "arguments": {}},
-        "id": 2,
-    })
+    response2 = module._handle_request(
+        {
+            "method": "tools/call",
+            "params": {"name": "fcc_graph_search", "arguments": {}},
+            "id": 2,
+        }
+    )
     assert "error" in response2 or "result" in response2
 
 
@@ -351,14 +422,16 @@ def test_unicode_and_rtl_task_transition_detection() -> None:
         "f\N{LATIN SMALL LETTER I WITH ACUTE}x th\N{LATIN SMALL LETTER E WITH ACUTE} l\N{LATIN SMALL LETTER O WITH ACUTE}g\N{LATIN SMALL LETTER I WITH ACUTE}n b\N{LATIN SMALL LETTER U WITH ACUTE}g",
         "\N{GRINNING FACE} refactor auth module \N{FIRE}",  # Emoji
         "hello ‏אבג world",  # RTL Hebrew embedded
-        "build �� dashboard",           # Replacement characters
-        "​‌‍﻿zero-width",     # Zero-width spaces
+        "build �� dashboard",  # Replacement characters
+        "​‌‍﻿zero-width",  # Zero-width spaces
         "\N{ARABIC LETTER ALEF}\N{ARABIC LETTER BEH}\N{ARABIC LETTER TEH}",  # Pure Arabic
-        "a" * 10000,                               # Very long prompt
+        "a" * 10000,  # Very long prompt
     ]
     for prompt in unicode_prompts:
         # Must not raise
-        name1 = __import__("core.debugger.trigger", fromlist=["_prompt_to_task_name"])._prompt_to_task_name(prompt)
+        name1 = __import__(
+            "core.debugger.trigger", fromlist=["_prompt_to_task_name"]
+        )._prompt_to_task_name(prompt)
         assert isinstance(name1, str)
 
         # Task similarity with a fixed old name
@@ -412,8 +485,18 @@ def test_rapid_session_transitions_queue_integrity(tmp_path: Path) -> None:
     project = tmp_path / "project"
     project.mkdir()
     subprocess.run(["git", "init"], cwd=str(project), capture_output=True, timeout=5)
-    subprocess.run(["git", "config", "user.email", "t@t.com"], cwd=str(project), capture_output=True, timeout=5)
-    subprocess.run(["git", "config", "user.name", "T"], cwd=str(project), capture_output=True, timeout=5)
+    subprocess.run(
+        ["git", "config", "user.email", "t@t.com"],
+        cwd=str(project),
+        capture_output=True,
+        timeout=5,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "T"],
+        cwd=str(project),
+        capture_output=True,
+        timeout=5,
+    )
 
     fcc_dir = project / ".fcc"
     fcc_dir.mkdir(parents=True)
@@ -434,32 +517,62 @@ def test_rapid_session_transitions_queue_integrity(tmp_path: Path) -> None:
         current_task_title TEXT, pid INTEGER, last_heartbeat_at TEXT,
         terminal_start_at TEXT, command TEXT, metadata_json TEXT)""")
     now = datetime.now(UTC).isoformat()
-    conn.execute("""INSERT INTO sessions
+    conn.execute(
+        """INSERT INTO sessions
         (session_id, native_session_id, project_root, cwd, name, status,
          provider, model, transcript_path, handoff_path, parent_session_id,
          started_at, last_active_at, last_prompt_excerpt, last_response_excerpt,
          current_task_title, pid, last_heartbeat_at, terminal_start_at,
          command, metadata_json)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                 ("s1", None, str(project), str(project), "task-1", "resumable",
-                  None, None, str(project / "t.jsonl"), None, None,
-                  now, now, "task 1 desc", "", "task-1", None, None, None, "cmd", "{}"))
+        (
+            "s1",
+            None,
+            str(project),
+            str(project),
+            "task-1",
+            "resumable",
+            None,
+            None,
+            str(project / "t.jsonl"),
+            None,
+            None,
+            now,
+            now,
+            "task 1 desc",
+            "",
+            "task-1",
+            None,
+            None,
+            None,
+            "cmd",
+            "{}",
+        ),
+    )
     conn.commit()
     conn.close()
 
     (project / "f.py").write_text("x=1", encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=str(project), capture_output=True, timeout=5)
-    subprocess.run(["git", "commit", "-m", "c1"], cwd=str(project), capture_output=True, timeout=5)
+    subprocess.run(
+        ["git", "add", "."], cwd=str(project), capture_output=True, timeout=5
+    )
+    subprocess.run(
+        ["git", "commit", "-m", "c1"], cwd=str(project), capture_output=True, timeout=5
+    )
     (project / "f.py").write_text("x=2", encoding="utf-8")
-    subprocess.run(["git", "add", "."], cwd=str(project), capture_output=True, timeout=5)
-    subprocess.run(["git", "commit", "-m", "c2"], cwd=str(project), capture_output=True, timeout=5)
+    subprocess.run(
+        ["git", "add", "."], cwd=str(project), capture_output=True, timeout=5
+    )
+    subprocess.run(
+        ["git", "commit", "-m", "c2"], cwd=str(project), capture_output=True, timeout=5
+    )
 
     # First transition
-    r1 = detect_task_transition(project, "completely new task alpha here")
+    detect_task_transition(project, "completely new task alpha here")
     # Second — should queue
-    r2 = detect_task_transition(project, "totally different task beta now")
+    detect_task_transition(project, "totally different task beta now")
     # Third — should queue
-    r3 = detect_task_transition(project, "yet another task gamma please")
+    detect_task_transition(project, "yet another task gamma please")
 
     # At least one should have produced a pending file (first one)
     pending_dir = project / ".fcc" / "debugger" / "pending"
@@ -522,15 +635,24 @@ def test_deep_bfs_chain_depth_50(tmp_path: Path) -> None:
     store = GraphStore(tmp_path)
     chain_length = 50
     for i in range(chain_length):
-        store.insert_entity({
-            "id": f"chain_{i}", "name": f"Node{i}", "type": "function",
-            "file": f"chain_{i // 10}.py", "line": i,
-        })
+        store.insert_entity(
+            {
+                "id": f"chain_{i}",
+                "name": f"Node{i}",
+                "type": "function",
+                "file": f"chain_{i // 10}.py",
+                "line": i,
+            }
+        )
     for i in range(chain_length - 1):
-        store.insert_relation({
-            "source": f"chain_{i}", "target": f"chain_{i + 1}",
-            "type": "CALLS", "confidence": "EXTRACTED",
-        })
+        store.insert_relation(
+            {
+                "source": f"chain_{i}",
+                "target": f"chain_{i + 1}",
+                "type": "CALLS",
+                "confidence": "EXTRACTED",
+            }
+        )
     store.commit()
 
     query = GraphQuery(store)
@@ -569,8 +691,12 @@ def test_graph_store_isolation_across_roots(tmp_path: Path) -> None:
     store2.insert_entity({"id": "p2::e", "name": "Entity2", "type": "class"})
     store2.commit()
 
-    assert store1.entity_count() == 1, f"Store1 should have 1 entity, has {store1.entity_count()}"
-    assert store2.entity_count() == 1, f"Store2 should have 1 entity, has {store2.entity_count()}"
+    assert store1.entity_count() == 1, (
+        f"Store1 should have 1 entity, has {store1.entity_count()}"
+    )
+    assert store2.entity_count() == 1, (
+        f"Store2 should have 1 entity, has {store2.entity_count()}"
+    )
     assert store1.get_entity("p2::e") is None, "Store1 sees Store2's entity"
     assert store2.get_entity("p1::e") is None, "Store2 sees Store1's entity"
 
@@ -611,17 +737,19 @@ def test_prompt_to_task_name_edge_cases() -> None:
     cases = [
         ("", ""),
         ("   ", ""),
-        ("a b c d", ""),           # All ≤2 chars → filtered to empty
-        ("a b c def", "def"),      # Only "def" survives (>2 chars)
+        ("a b c d", ""),  # All ≤2 chars → filtered to empty
+        ("a b c def", "def"),  # Only "def" survives (>2 chars)
         ("abc def ghi jkl", "abc-def-ghi-jkl"),  # Sluggified with hyphens
-        ("12 34 56", ""),           # 2-char numbers filtered
-        ("!!! @@@ ###", ""),         # Only symbols
-        ("--- ___ ---", ""),         # Only separators
+        ("12 34 56", ""),  # 2-char numbers filtered
+        ("!!! @@@ ###", ""),  # Only symbols
+        ("--- ___ ---", ""),  # Only separators
         ("FIX the LOGIN BUG", "fix-the-login-bug"),  # Lower+dashed, "the"=3 chars kept
     ]
     for inp, expected in cases:
         result = _prompt_to_task_name(inp)
-        assert result == expected, f"_prompt_to_task_name({inp!r}) = {result!r}, expected {expected!r}"
+        assert result == expected, (
+            f"_prompt_to_task_name({inp!r}) = {result!r}, expected {expected!r}"
+        )
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -631,22 +759,27 @@ def test_prompt_to_task_name_edge_cases() -> None:
 
 def test_pending_queue_stale_cleanup(tmp_path: Path) -> None:
     """Files older than 6 hours must be moved to failed/, not returned."""
-    from core.debugger.trigger import DEBUGGER_DIR, PENDING_DIR, FAILED_DIR
+    from core.debugger.trigger import FAILED_DIR, PENDING_DIR
 
     pending_dir = tmp_path / PENDING_DIR
     pending_dir.mkdir(parents=True, exist_ok=True)
 
     # Create a file and backdate it to 7 hours ago
     stale = pending_dir / "2020-01-01T0000-ancient-task.json"
-    stale.write_text('{"task_name": "ancient", "files_changed": ["x.py"]}', encoding="utf-8")
+    stale.write_text(
+        '{"task_name": "ancient", "files_changed": ["x.py"]}', encoding="utf-8"
+    )
 
     import os as _os
+
     seven_hours = datetime.now(UTC).timestamp() - (7 * 3600)
     _os.utime(str(stale), (seven_hours, seven_hours))
 
     # Create a fresh file
     fresh = pending_dir / "2026-06-02T1200-fresh-task.json"
-    fresh.write_text('{"task_name": "fresh", "files_changed": ["y.py"]}', encoding="utf-8")
+    fresh.write_text(
+        '{"task_name": "fresh", "files_changed": ["y.py"]}', encoding="utf-8"
+    )
 
     # Pop — should skip stale, return fresh
     popped = _pop_next_pending(tmp_path)
@@ -654,7 +787,9 @@ def test_pending_queue_stale_cleanup(tmp_path: Path) -> None:
         assert "fresh" in popped.name, f"Should pop fresh file, got {popped.name}"
         # Stale should have been moved
         failed_dir = tmp_path / FAILED_DIR
-        assert (failed_dir / "2020-01-01T0000-ancient-task.json").is_file(), "Stale not moved to failed/"
+        assert (failed_dir / "2020-01-01T0000-ancient-task.json").is_file(), (
+            "Stale not moved to failed/"
+        )
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -669,7 +804,9 @@ def test_clear_then_reinsert_produces_correct_state(tmp_path: Path) -> None:
     # First load
     for i in range(10):
         store.insert_entity({"id": f"old_{i}", "name": f"Old{i}", "type": "class"})
-    store.insert_community({"id": "old-com", "label": "Old", "size": 10, "central_nodes": []})
+    store.insert_community(
+        {"id": "old-com", "label": "Old", "size": 10, "central_nodes": []}
+    )
     store.commit()
     assert store.entity_count() == 10
 
@@ -704,10 +841,15 @@ def test_concurrent_graph_reads_with_separate_stores(tmp_path: Path) -> None:
     """
     store = GraphStore(tmp_path)
     for i in range(100):
-        store.insert_entity({
-            "id": f"e_{i}", "name": f"Entity{i}", "type": "class",
-            "community": f"com_{i % 5}", "centrality": 0.1 + 0.01 * (i % 90),
-        })
+        store.insert_entity(
+            {
+                "id": f"e_{i}",
+                "name": f"Entity{i}",
+                "type": "class",
+                "community": f"com_{i % 5}",
+                "centrality": 0.1 + 0.01 * (i % 90),
+            }
+        )
     store.commit()
     store.close()
     db_path = tmp_path / ".fcc" / "graph" / "store.db"

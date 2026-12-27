@@ -164,8 +164,12 @@ class GraphStore:
                 entity.get("community"),
                 entity.get("centrality"),
                 entity.get("docstring"),
-                json.dumps(entity.get("intents", [])) if entity.get("intents") is not None else None,
-                json.dumps(entity.get("metadata")) if entity.get("metadata") is not None else None,
+                json.dumps(entity.get("intents", []))
+                if entity.get("intents") is not None
+                else None,
+                json.dumps(entity.get("metadata"))
+                if entity.get("metadata") is not None
+                else None,
             ),
         )
 
@@ -339,8 +343,14 @@ class GraphStore:
 
         def _code_count(rows):
             return sum(
-                1 for r in rows
-                if (r["type"] if isinstance(r, dict) else getattr(r, "type", "rationale")) == "code"
+                1
+                for r in rows
+                if (
+                    r["type"]
+                    if isinstance(r, dict)
+                    else getattr(r, "type", "rationale")
+                )
+                == "code"
             )
 
         def _have_code():
@@ -387,9 +397,8 @@ class GraphStore:
                         for _ in tokens
                     )
                 ),
-                [
-                    p for t in tokens for p in (f"%{t}%", f"%{t}%")
-                ] + [f"%{query}%", limit],
+                [p for t in tokens for p in (f"%{t}%", f"%{t}%")]
+                + [f"%{query}%", limit],
             ).fetchall()
             _add(rows)
 
@@ -409,17 +418,17 @@ class GraphStore:
                             for _ in tokens
                         ),
                     ),
-                    [
-                        p for t in tokens for p in (f"%{t}%", f"%{t}%")
-                    ] + [
-                        p for t in tokens for p in (f"%{t}%", f"%{t}%")
-                    ] + [limit],
+                    [p for t in tokens for p in (f"%{t}%", f"%{t}%")]
+                    + [p for t in tokens for p in (f"%{t}%", f"%{t}%")]
+                    + [limit],
                 ).fetchall()
                 _add(rows)
 
         return results[:limit]
 
-    def get_top_by_centrality(self, limit: int = 10, community: str | None = None) -> list[dict[str, Any]]:
+    def get_top_by_centrality(
+        self, limit: int = 10, community: str | None = None
+    ) -> list[dict[str, Any]]:
         if community:
             rows = self._conn.execute(
                 """
@@ -469,7 +478,7 @@ class GraphStore:
             if field in d and isinstance(d[field], str):
                 try:
                     d[field] = json.loads(d[field])
-                except (json.JSONDecodeError, TypeError):
+                except json.JSONDecodeError, TypeError:
                     # Keep the raw string; accumulate the error so callers
                     # can detect corruption without crashing.
                     key = f"{field}:{d.get('id', '?')}"
@@ -479,15 +488,17 @@ class GraphStore:
 
 # ── FTS5 query escaping ────────────────────────────────────────────────
 
-_FTS5_ESCAPE_CHARS = str.maketrans({
-    '"': '""',
-    '*': ' ',
-    '^': ' ',
-    '(': ' ',
-    ')': ' ',
-    '~': ' ',
-    '\x00': ' ',
-})
+_FTS5_ESCAPE_CHARS = str.maketrans(
+    {
+        '"': '""',
+        "*": " ",
+        "^": " ",
+        "(": " ",
+        ")": " ",
+        "~": " ",
+        "\x00": " ",
+    }
+)
 
 
 def _escape_fts5_query(query: str) -> str:

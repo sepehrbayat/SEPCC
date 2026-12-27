@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import json as _json_std
 from dataclasses import dataclass
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
 import httpx
-import json as _json_std
 from loguru import logger
 
 from core.trace import trace_event
@@ -337,7 +338,8 @@ async def enhance_prompt_with_metadata(
         except Exception as retry_exc:
             logger.warning(
                 "Enhancement LLM retry also failed: {}: {}",
-                type(retry_exc).__name__, retry_exc,
+                type(retry_exc).__name__,
+                retry_exc,
             )
             trace_event(
                 stage="enhancement",
@@ -348,13 +350,16 @@ async def enhance_prompt_with_metadata(
                 error_detail=str(retry_exc)[:200],
             )
             return PromptEnhancementResult(
-                prompt, prompt, "error",
-                reason=f"{type(retry_exc).__name__}: {str(retry_exc)[:200]}"
+                prompt,
+                prompt,
+                "error",
+                reason=f"{type(retry_exc).__name__}: {str(retry_exc)[:200]}",
             )
     except Exception as exc:
         logger.warning(
             "Enhancement LLM call failed: {}: {}",
-            type(exc).__name__, exc,
+            type(exc).__name__,
+            exc,
         )
         trace_event(
             stage="enhancement",
@@ -365,8 +370,7 @@ async def enhance_prompt_with_metadata(
             error_detail=str(exc)[:200],
         )
         return PromptEnhancementResult(
-            prompt, prompt, "error",
-            reason=f"{type(exc).__name__}: {str(exc)[:200]}"
+            prompt, prompt, "error", reason=f"{type(exc).__name__}: {str(exc)[:200]}"
         )
 
     if not enhanced.strip():
@@ -450,16 +454,19 @@ def enhance_prompt_sync(
     return result
 
 
-def _persist_enhancement_stats(workspace_path: str, result: PromptEnhancementResult) -> None:
+def _persist_enhancement_stats(
+    workspace_path: str, result: PromptEnhancementResult
+) -> None:
     """Append a JSONL line to .fcc/prompt_stats.jsonl for observability.
 
     This is a best-effort write — failures are silently ignored so the
     enhancement path never breaks on stats persistence.
     """
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
+
         entry = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "status": result.status,
             "changed": result.changed,
             "original_chars": len(result.original_prompt),

@@ -231,7 +231,7 @@ def _query_last_session(root: Path) -> dict[str, Any] | None:
             LIMIT 1
             """
         ).fetchone()
-    except (sqlite3.DatabaseError, sqlite3.OperationalError, OSError):
+    except sqlite3.DatabaseError, sqlite3.OperationalError, OSError:
         return None
     finally:
         if conn is not None:
@@ -272,16 +272,12 @@ def _transcript_from_handoff(root: Path) -> str | None:
         return None
 
     # Prefer paths that live under .claude/projects/ (Claude Code transcripts)
-    match = re.search(
-        r"(\S*\.claude[/\\]projects[/\\]\S+\.jsonl)", text
-    )
+    match = re.search(r"(\S*\.claude[/\\]projects[/\\]\S+\.jsonl)", text)
     if match:
         return match.group(1)
 
     # Fallback: long-hex-segment pattern (typical session-ID filenames)
-    match = re.search(
-        r"(\S*[0-9a-f]{12,}\S*\.jsonl)", text
-    )
+    match = re.search(r"(\S*[0-9a-f]{12,}\S*\.jsonl)", text)
     if match:
         return match.group(1)
 
@@ -567,7 +563,7 @@ def _slugify(text: str) -> str:
 
     Delegates to the canonical shared implementation.
     """
-    return slugify_text(text, max_words=8, fallback="task")
+    return slugify_text(text, max_words=8) or "task"
 
 
 # ── Pipeline injection formatting ──────────────────────────────────
@@ -580,7 +576,7 @@ def _format_pipeline_injection(pending_path: Path) -> str:
     debugger-then-fixer pipeline."""
     try:
         data = json.loads(pending_path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except json.JSONDecodeError, OSError:
         _move_to_failed(pending_path)
         return (
             "FCC Agent Debugger: The previous task's pending file could not be read "
@@ -630,6 +626,6 @@ def _format_pipeline_injection(pending_path: Path) -> str:
     )
 
     if len(injection) > MAX_INJECTION_CHARS:
-        injection = injection[:MAX_INJECTION_CHARS - 3] + "..."
+        injection = injection[: MAX_INJECTION_CHARS - 3] + "..."
 
     return injection

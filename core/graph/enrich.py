@@ -9,16 +9,16 @@ this module reads each entity's source file and extracts:
 
 Files are parsed once and cached, since many entities share the same file.
 """
+
 from __future__ import annotations
 
 import ast
 import json
-import sqlite3
 from pathlib import Path
 from typing import Any
 
-
 # ── Public API ──────────────────────────────────────────────────────────────
+
 
 def enrich_store(root: Path, store: Any) -> int:
     """Populate docstrings and signatures for all code entities in the store.
@@ -44,25 +44,25 @@ def enrich_store(root: Path, store: Any) -> int:
         eline_raw = str(row["line"]).lstrip("L") if row["line"] else "0"
         try:
             eline = int(eline_raw)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             eline = 0
 
         if eline == 0 or not efile:
             continue
 
         # Parse file once, cache
-        tree = parsed_cache.get(efile, _NOT_FOUND)
-        if tree is _NOT_FOUND:
+        if efile not in parsed_cache:
             full_path = root / efile
             if full_path.is_file():
                 try:
                     tree = ast.parse(full_path.read_text(encoding="utf-8"))
-                except (SyntaxError, UnicodeDecodeError, OSError):
+                except SyntaxError, UnicodeDecodeError, OSError:
                     tree = None
             else:
                 tree = None
             parsed_cache[efile] = tree
 
+        tree = parsed_cache[efile]
         if tree is None:
             continue
 
@@ -96,8 +96,6 @@ def enrich_store(root: Path, store: Any) -> int:
 
 # ── AST Helpers ─────────────────────────────────────────────────────────────
 
-_NOT_FOUND = object()  # sentinel for parse cache
-
 
 def _find_node_at_line(
     tree: ast.AST, line_num: int
@@ -116,10 +114,12 @@ def _find_node_at_line(
         dist = node_line - line_num
         if dist < -10 or dist > 5:
             continue
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            if abs(dist) < best_dist:
-                best_dist = abs(dist)
-                best_node = node
+        if (
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and abs(dist) < best_dist
+        ):
+            best_dist = abs(dist)
+            best_node = node
 
     return best_node
 
@@ -138,10 +138,7 @@ def _extract_node_info(
 
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         info["kind"] = "function"
-        if isinstance(node, ast.AsyncFunctionDef):
-            prefix = "async "
-        else:
-            prefix = ""
+        prefix = "async " if isinstance(node, ast.AsyncFunctionDef) else ""
 
         # Build signature
         arg_strs = []

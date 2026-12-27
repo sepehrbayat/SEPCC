@@ -56,7 +56,6 @@ def _adaptive_graph_context(root: object, transcript_text: str) -> str:
 
     try:
         from core.graph import load_graph
-        from core.graph.context import build_task_injection, build_session_bootstrap
         from core.graph.query import GraphQuery
     except ImportError:
         return ""
@@ -76,11 +75,11 @@ def _adaptive_graph_context(root: object, transcript_text: str) -> str:
 
     # Extract candidate terms: identifiers, file paths, class names from
     # the transcript. Prioritize CamelCase and snake_case terms.
-    id_pattern = re.compile(r'\b([A-Z][a-z]+(?:[A-Z][a-z]+)+|[a-z]+(?:_[a-z]+){2,})\b')
+    id_pattern = re.compile(r"\b([A-Z][a-z]+(?:[A-Z][a-z]+)+|[a-z]+(?:_[a-z]+){2,})\b")
     identifiers = id_pattern.findall(transcript_text)
 
     # Also extract file references like "path/to/file.py"
-    file_pattern = re.compile(r'[\w/-]+\.(?:py|yml|yaml|toml|json|md|js|ps1|sh)')
+    file_pattern = re.compile(r"[\w/-]+\.(?:py|yml|yaml|toml|json|md|js|ps1|sh)")
     file_refs = file_pattern.findall(transcript_text)
 
     # Deduplicate and prioritize
@@ -124,7 +123,7 @@ def _adaptive_graph_context(root: object, transcript_text: str) -> str:
             lines.append(f"  - `{e['name']}` ({loc}) — {conns} connections{god}{comm}")
 
         # Also include top communities these entities belong to
-        comms = {e.get("community") for e in code_entities if e.get("community")}
+        comms = {str(e["community"]) for e in code_entities if e.get("community")}
         if comms:
             comm_labels = []
             for cid in list(comms)[:5]:
@@ -142,7 +141,9 @@ def _adaptive_graph_context(root: object, transcript_text: str) -> str:
                         seen_gods.add(g["name"])
                         gods.append(f"{g['name']} (cent {g['centrality']:.2f})")
             if gods:
-                lines.append(f"Key entities in these communities: {', '.join(gods[:6])}")
+                lines.append(
+                    f"Key entities in these communities: {', '.join(gods[:6])}"
+                )
     else:
         # No code entities — use generic anchors
         return _graph_anchors(root)

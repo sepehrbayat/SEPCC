@@ -21,23 +21,72 @@ from core.graph.store import GraphStore
 @pytest.fixture
 def query() -> GraphQuery:
     store = GraphStore(Path(tempfile.mkdtemp()))
-    store.insert_entity({
-        "id": "src/auth.py::AuthManager", "name": "AuthManager", "type": "class",
-        "file": "src/auth.py", "line": 42, "community": "auth-infra", "centrality": 0.92,
-        "docstring": "Central auth state machine",
-    })
-    store.insert_entity({
-        "id": "src/auth.py::ErrorFormatter", "name": "ErrorFormatter", "type": "class",
-        "file": "src/auth.py", "line": 89, "community": "auth-infra", "centrality": 0.45,
-    })
-    store.insert_entity({
-        "id": "src/api.py::ApiGateway", "name": "ApiGateway", "type": "class",
-        "file": "src/api.py", "line": 10, "community": "api-gateway", "centrality": 0.87,
-    })
-    store.insert_relation({"source": "src/api.py::ApiGateway", "target": "src/auth.py::AuthManager", "type": "CALLS", "confidence": "EXTRACTED"})
-    store.insert_relation({"source": "src/auth.py::AuthManager", "target": "src/auth.py::ErrorFormatter", "type": "CALLS", "confidence": "EXTRACTED"})
-    store.insert_community({"id": "auth-infra", "label": "Authentication & Identity", "size": 12, "central_nodes": ["AuthManager"]})
-    store.insert_community({"id": "api-gateway", "label": "API Gateway", "size": 8, "central_nodes": ["ApiGateway"]})
+    store.insert_entity(
+        {
+            "id": "src/auth.py::AuthManager",
+            "name": "AuthManager",
+            "type": "class",
+            "file": "src/auth.py",
+            "line": 42,
+            "community": "auth-infra",
+            "centrality": 0.92,
+            "docstring": "Central auth state machine",
+        }
+    )
+    store.insert_entity(
+        {
+            "id": "src/auth.py::ErrorFormatter",
+            "name": "ErrorFormatter",
+            "type": "class",
+            "file": "src/auth.py",
+            "line": 89,
+            "community": "auth-infra",
+            "centrality": 0.45,
+        }
+    )
+    store.insert_entity(
+        {
+            "id": "src/api.py::ApiGateway",
+            "name": "ApiGateway",
+            "type": "class",
+            "file": "src/api.py",
+            "line": 10,
+            "community": "api-gateway",
+            "centrality": 0.87,
+        }
+    )
+    store.insert_relation(
+        {
+            "source": "src/api.py::ApiGateway",
+            "target": "src/auth.py::AuthManager",
+            "type": "CALLS",
+            "confidence": "EXTRACTED",
+        }
+    )
+    store.insert_relation(
+        {
+            "source": "src/auth.py::AuthManager",
+            "target": "src/auth.py::ErrorFormatter",
+            "type": "CALLS",
+            "confidence": "EXTRACTED",
+        }
+    )
+    store.insert_community(
+        {
+            "id": "auth-infra",
+            "label": "Authentication & Identity",
+            "size": 12,
+            "central_nodes": ["AuthManager"],
+        }
+    )
+    store.insert_community(
+        {
+            "id": "api-gateway",
+            "label": "API Gateway",
+            "size": 8,
+            "central_nodes": ["ApiGateway"],
+        }
+    )
     store.set_version("abc123")
     store.commit()
     return GraphQuery(store)

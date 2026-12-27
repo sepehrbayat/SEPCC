@@ -11,6 +11,7 @@ from core.graph.query import GraphQuery
 
 def _get_query(root: Path | object) -> GraphQuery | None:
     from pathlib import Path as _Path
+
     if not isinstance(root, _Path):
         return None
     path = graph_path(root)
@@ -44,13 +45,15 @@ def build_session_bootstrap(
         for g in gods:
             conns = g.get("connection_count", 0)
             cent = g.get("centrality", 0)
-            lines.append(f"  • {g['name']} (god, {cent:.2f} centrality, {conns} connections)")
+            lines.append(
+                f"  • {g['name']} (god, {cent:.2f} centrality, {conns} connections)"
+            )
 
     if changed_files:
         lines.append(f"\nActive changes: {len(changed_files)} files modified")
     result = "\n".join(lines)
     if len(result) > token_budget:
-        result = result[:token_budget - 3] + "..."
+        result = result[: token_budget - 3] + "..."
     return result
 
 
@@ -93,7 +96,7 @@ def build_task_injection(
                 lines.append(f"    {brief}.")
     result = "\n".join(lines)
     if len(result) > token_budget:
-        result = result[:token_budget - 3] + "..."
+        result = result[: token_budget - 3] + "..."
     return result
 
 

@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Any
 
@@ -21,7 +21,6 @@ import httpx
 from loguru import logger
 
 from providers.exceptions import (
-    ProviderError,
     RateLimitError,
     ServiceUnavailableError,
 )
@@ -30,9 +29,9 @@ from providers.exceptions import (
 class ErrorClass(Enum):
     """Classification of a provider error for recovery decisions."""
 
-    TRANSIENT = auto()   # Retryable: rate limits, temporary unavailability
-    CIRCUIT = auto()     # Retryable but decrements circuit breaker
-    FATAL = auto()       # Not retryable: auth failures, invalid requests
+    TRANSIENT = auto()  # Retryable: rate limits, temporary unavailability
+    CIRCUIT = auto()  # Retryable but decrements circuit breaker
+    FATAL = auto()  # Not retryable: auth failures, invalid requests
 
 
 class RecoveryAction(Enum):
@@ -112,6 +111,7 @@ def is_recoverable(exc: BaseException) -> bool:
 def _backoff(attempt: int, base: float = 0.5, max_wait: float = 30.0) -> float:
     """Exponential backoff with jitter."""
     import random
+
     wait = min(base * (2 ** (attempt - 1)), max_wait)
     return wait * (0.5 + random.random() * 0.5)
 
@@ -169,10 +169,14 @@ class ProviderRecovery:
                 if attempt > 1:
                     logger.info(
                         "Provider recovery: {} succeeded on attempt {} ({}ms)",
-                        provider_id, attempt, round(elapsed),
+                        provider_id,
+                        attempt,
+                        round(elapsed),
                     )
                 return RecoveryResult(
-                    success=True, value=value, attempts=attempt,
+                    success=True,
+                    value=value,
+                    attempts=attempt,
                     elapsed_ms=round(elapsed, 1),
                 )
             except asyncio.CancelledError:
@@ -188,11 +192,15 @@ class ProviderRecovery:
                         provider_id=provider_id,
                         error_type=type(exc).__name__,
                         error_class=error_class,
-                        action=RecoveryAction.ESCALATE if error_class == ErrorClass.FATAL else RecoveryAction.SKIP,
+                        action=RecoveryAction.ESCALATE
+                        if error_class == ErrorClass.FATAL
+                        else RecoveryAction.SKIP,
                         attempt=attempt,
                         max_retries=self.max_retries,
                         backoff_seconds=0.0,
-                        reason="fatal error" if error_class == ErrorClass.FATAL else "retries exhausted",
+                        reason="fatal error"
+                        if error_class == ErrorClass.FATAL
+                        else "retries exhausted",
                     )
                 else:
                     wait = _backoff(attempt)
@@ -209,8 +217,12 @@ class ProviderRecovery:
                 decisions.append(d)
                 logger.warning(
                     "Provider recovery: {} attempt {}/{} — {}: {} → {} ({:.1f}s backoff)",
-                    provider_id, attempt, self.max_retries + 1,
-                    type(exc).__name__, error_class.name, d.action.name,
+                    provider_id,
+                    attempt,
+                    self.max_retries + 1,
+                    type(exc).__name__,
+                    error_class.name,
+                    d.action.name,
                     d.backoff_seconds,
                 )
 

@@ -218,17 +218,15 @@ def _graph_routing_hint(prompt: str, root: Path) -> str:
                 matched.append(r)
 
     # Filter: code entities with meaningful type fields
-    code_matched = [
-        m for m in matched
-        if m.get("type") == "code"
-    ]
+    code_matched = [m for m in matched if m.get("type") == "code"]
 
     if not code_matched:
         return "tier:haiku (no matching code entity — exploratory task)"
 
     # Filter out noise: entities with centrality 0 (not connected to anything)
-    significant = [m for m in code_matched
-                   if (float(m.get("centrality", 0) or 0)) > 0.0]
+    significant = [
+        m for m in code_matched if (float(m.get("centrality", 0) or 0)) > 0.0
+    ]
     if significant:
         code_matched = significant
 
@@ -243,10 +241,12 @@ def _graph_routing_hint(prompt: str, root: Path) -> str:
     # sum_cent is primary; communities and entity_count are amplifiers
     composite = total_centrality + (len(communities) * 0.05) + (entity_count * 0.02)
 
-    if (total_centrality > 1.0  # high-impact entities
-            or composite > 1.2  # strong aggregate signal
-            or (len(communities) > 5 and entity_count > 6 and total_centrality > 0.3)
-            or (len(communities) > 7 and entity_count > 9)):  # very broad sweep
+    if (
+        total_centrality > 1.0  # high-impact entities
+        or composite > 1.2  # strong aggregate signal
+        or (len(communities) > 5 and entity_count > 6 and total_centrality > 0.3)
+        or (len(communities) > 7 and entity_count > 9)
+    ):  # very broad sweep
         tier = "opus"
     elif total_centrality > 0.15 or max_centrality > 0.3 or composite > 0.4:
         tier = "sonnet"
@@ -489,6 +489,7 @@ def name_active_session(root: Path, name: str) -> None:
         conn.close()
     except Exception as exc:
         import sys
+
         print(
             f"FCC: could not name active session ({type(exc).__name__}: {exc})",
             file=sys.stderr,
@@ -594,9 +595,7 @@ def startup_command_hint(root: Path) -> str:
             "run fcc-bootstrap-context to install FCC hooks, skills, and handoff files"
         )
     elif not (root / ".claude" / "settings.json").is_file():
-        hints.append(
-            "run fcc-bootstrap-context to install FCC hook configuration"
-        )
+        hints.append("run fcc-bootstrap-context to install FCC hook configuration")
     if not hints:
         return ""
     return "FCC command protocol: " + "; ".join(hints[:2]) + "."

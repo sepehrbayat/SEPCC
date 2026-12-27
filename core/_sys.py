@@ -30,7 +30,7 @@ def process_is_running(pid: int) -> bool:
                 text=True,
                 timeout=5,
             )
-        except (FileNotFoundError, subprocess.SubprocessError, OSError):
+        except FileNotFoundError, subprocess.SubprocessError, OSError:
             return False
         return str(pid) in completed.stdout
     try:
