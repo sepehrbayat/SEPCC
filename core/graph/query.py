@@ -2,33 +2,67 @@
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 from collections import deque
 from typing import Any, Literal
 
 from core.graph.store import GraphStore
 
-
 # ── Test-file detection ────────────────────────────────────────────────
 
-_TEST_PATH_SEGMENTS = frozenset({
-    "/tests/", "/test/", "/smoke/", "/spec/",
-    "test_", "conftest.py", "__pycache__",
-})
+_TEST_PATH_SEGMENTS = frozenset(
+    {
+        "/tests/",
+        "/test/",
+        "/smoke/",
+        "/spec/",
+        "test_",
+        "conftest.py",
+        "__pycache__",
+    }
+)
 # Directories that are test-only when they appear as path prefixes or segments.
 # (e.g. ``smoke/lib/claude_cli_matrix.py`` starts with ``smoke/`` but has no
 # leading ``/`` before it, so it wouldn't match ``/smoke/`` alone.)
 _TEST_PATH_PREFIXES = frozenset({"smoke/", "tests/", "spec/"})
 
-_PYTHON_BUILTIN_NAMES = frozenset({
-    "str", "int", "float", "bool", "bytes", "object", "type",
-    "list", "dict", "set", "tuple", "frozenset", "None", "Any",
-    "BaseException", "Exception", "ValueError", "TypeError",
-    "RuntimeError", "OSError", "KeyError", "AttributeError",
-    "NotImplementedError", "StopIteration", "GeneratorExit",
-    "KeyboardInterrupt", "SystemExit", "MemoryError",
-    "MagicMock", "Mock", "AsyncMock", "patch",
-})
+_PYTHON_BUILTIN_NAMES = frozenset(
+    {
+        "str",
+        "int",
+        "float",
+        "bool",
+        "bytes",
+        "object",
+        "type",
+        "list",
+        "dict",
+        "set",
+        "tuple",
+        "frozenset",
+        "None",
+        "Any",
+        "BaseException",
+        "Exception",
+        "ValueError",
+        "TypeError",
+        "RuntimeError",
+        "OSError",
+        "KeyError",
+        "AttributeError",
+        "NotImplementedError",
+        "StopIteration",
+        "GeneratorExit",
+        "KeyboardInterrupt",
+        "SystemExit",
+        "MemoryError",
+        "MagicMock",
+        "Mock",
+        "AsyncMock",
+        "patch",
+    }
+)
 
 
 def _is_builtin_entity(entity: dict[str, Any]) -> bool:
@@ -65,10 +99,7 @@ def _is_test_entity(entity: dict[str, Any] | None) -> bool:
     for seg in _TEST_PATH_SEGMENTS:
         if seg in file_lower:
             return True
-    for prefix in _TEST_PATH_PREFIXES:
-        if file_lower.startswith(prefix):
-            return True
-    return False
+    return any(file_lower.startswith(prefix) for prefix in _TEST_PATH_PREFIXES)
 
 
 def _split_by_test(
@@ -102,7 +133,12 @@ class GraphQuery:
     ) -> dict[str, Any]:
         entity = self._store.get_entity(entity_id)
         if entity is None:
-            return {"entity": None, "dependencies": [], "dependents": [], "community_peers": []}
+            return {
+                "entity": None,
+                "dependencies": [],
+                "dependents": [],
+                "community_peers": [],
+            }
 
         deps: list[dict[str, Any]] = []
         dents: list[dict[str, Any]] = []
@@ -115,11 +151,17 @@ class GraphQuery:
         community = entity.get("community")
         if community:
             peers = [
-                e for e in self._store.get_entities_by_community(community)
+                e
+                for e in self._store.get_entities_by_community(community)
                 if e["id"] != entity_id
             ]
 
-        return {"entity": entity, "dependencies": deps, "dependents": dents, "community_peers": peers}
+        return {
+            "entity": entity,
+            "dependencies": deps,
+            "dependents": dents,
+            "community_peers": peers,
+        }
 
     def _bfs(self, start: str, max_depth: int, direction: str) -> list[dict[str, Any]]:
         visited: set[str] = {start}
@@ -178,8 +220,7 @@ class GraphQuery:
         # I1: Filter rationale docstring entities from the affected sets.
         # They have no executable code and cannot "break" when a dependency changes.
         all_affected = {
-            eid for eid in all_affected
-            if _entity_type_ok(eid, self._store)
+            eid for eid in all_affected if _entity_type_ok(eid, self._store)
         }
 
         direct: set[str] = set()
@@ -187,8 +228,7 @@ class GraphQuery:
             incoming = self._store.get_incoming_relations(eid)
             if norm_types:
                 incoming = [
-                    r for r in incoming
-                    if r.get("type", "").lower() in norm_types
+                    r for r in incoming if r.get("type", "").lower() in norm_types
                 ]
             for r in incoming:
                 if exclude_tests:
@@ -238,7 +278,9 @@ class GraphQuery:
         return result
 
     def _transitive_closure(
-        self, start: str, direction: str,
+        self,
+        start: str,
+        direction: str,
         relation_types: set[str] | None = None,
         exclude_tests: bool = False,
     ) -> set[str]:
@@ -254,10 +296,7 @@ class GraphQuery:
             else:
                 rels = self._store.get_outgoing_relations(current)
             if relation_types:
-                rels = [
-                    r for r in rels
-                    if r.get("type", "").lower() in relation_types
-                ]
+                rels = [r for r in rels if r.get("type", "").lower() in relation_types]
             neighbors: set[str] = set()
             for r in rels:
                 nid = r["source_id"] if direction == "in" else r["target_id"]
@@ -315,7 +354,9 @@ class GraphQuery:
         return []
 
     def god_nodes(
-        self, top_n: int = 10, community: str | None = None,
+        self,
+        top_n: int = 10,
+        community: str | None = None,
         exclude_external: bool = False,
         exclude_test_only: bool = True,
     ) -> list[dict[str, Any]]:
@@ -341,10 +382,7 @@ class GraphQuery:
         for node in nodes:
             node["connection_count"] = self._store.connection_count(node["id"])
         if exclude_external:
-            nodes = [
-                n for n in nodes
-                if n.get("file") and not _is_builtin_entity(n)
-            ]
+            nodes = [n for n in nodes if n.get("file") and not _is_builtin_entity(n)]
         if exclude_test_only:
             nodes = [n for n in nodes if not self.is_test_only(n["id"])]
         return nodes[:top_n]
@@ -404,13 +442,12 @@ class GraphQuery:
         # If this entity shares the same file as the definition,
         # it's likely a real entity in the definition file
         definition_file = row["file"] or ""
-        if definition_file and efile == definition_file:
-            return False
-
-        return True
+        return not (definition_file and efile == definition_file)
 
     def god_nodes_excluding_usage_sites(
-        self, top_n: int = 10, community: str | None = None,
+        self,
+        top_n: int = 10,
+        community: str | None = None,
     ) -> list[dict[str, Any]]:
         """god_nodes() filtered to only definition sites, not usage sites.
 
@@ -420,15 +457,18 @@ class GraphQuery:
         """
         # Get a larger pool, filter, then trim
         nodes = self._store.get_top_by_centrality(
-            limit=top_n * 5, community=community,
+            limit=top_n * 5,
+            community=community,
         )
         for node in nodes:
             node["connection_count"] = self._store.connection_count(node["id"])
 
         # Filter: exclude builtins, test-only, AND usage sites
         nodes = [
-            n for n in nodes
-            if n.get("file") and not _is_builtin_entity(n)
+            n
+            for n in nodes
+            if n.get("file")
+            and not _is_builtin_entity(n)
             and not self.is_test_only(n["id"])
             and not self.is_usage_site(n["id"])
         ]
@@ -505,16 +545,11 @@ class GraphQuery:
             rel_types[rtype] = rel_types.get(rtype, 0) + 1
 
         # Dependencies (outgoing — what this entity depends on)
-        dep_entities = [
-            self._store.get_entity(r["target_id"]) for r in outgoing
-        ]
+        dep_entities = [self._store.get_entity(r["target_id"]) for r in outgoing]
         dep_names = [_entity_name(e) for e in dep_entities if e]
-        deps_prod, deps_test = _split_by_test([e for e in dep_entities if e])
 
         # Dependents (incoming — what depends on this entity)
-        depon_entities = [
-            self._store.get_entity(r["source_id"]) for r in incoming
-        ]
+        depon_entities = [self._store.get_entity(r["source_id"]) for r in incoming]
         depon_prod, depon_test = _split_by_test([e for e in depon_entities if e])
         # I2: Filter builtins/external symbols from production dependents.
         # str, int, Any, Exception are graphify artifacts from type annotations.
@@ -524,16 +559,19 @@ class GraphQuery:
         # Community peers (same community, excluding self)
         peers: list[str] = []
         if community_info and community_info.get("peers"):
-            peers = [
-                _entity_name(p) for p in community_info["peers"][:8]
-            ]
+            peers = [_entity_name(p) for p in community_info["peers"][:8]]
 
         # Tailor "god node" label to direction
         centrality = entity.get("centrality")
         god_label = ""
         if centrality is not None and centrality > 0.6:
-            direction = "hub" if out_deg > in_deg * 2 else \
-                        "spoke" if in_deg > out_deg * 2 else "bridge"
+            direction = (
+                "hub"
+                if out_deg > in_deg * 2
+                else "spoke"
+                if in_deg > out_deg * 2
+                else "bridge"
+            )
             god_label = (
                 f"**(God {direction} — in={in_deg}, out={out_deg}, "
                 f"centrality {centrality:.2f})**  "
@@ -549,28 +587,42 @@ class GraphQuery:
             if entity.get("line"):
                 loc += f":{entity['line']}"
             lines.append(f"Location: `{loc}`  ")
-        lines.append(f"Connections: {in_deg} in (depended on) + {out_deg} out (depends on) = {in_deg + out_deg} total  ")
+        lines.append(
+            f"Connections: {in_deg} in (depended on) + {out_deg} out (depends on) = {in_deg + out_deg} total  "
+        )
 
         if rel_types:
             type_summary = ", ".join(
-                f"{v}× {k}" for k, v in sorted(rel_types.items(), key=lambda x: -x[1])
+                f"{v}x {k}" for k, v in sorted(rel_types.items(), key=lambda x: -x[1])
             )
             lines.append(f"Relation types: {type_summary}  ")
 
         if community_id:
-            comm_label = community_info.get("community", {}).get("label", community_id) if community_info else community_id
+            comm_label = (
+                community_info.get("community", {}).get("label", community_id)
+                if community_info
+                else community_id
+            )
             comm_size = community_info.get("size", 0) if community_info else 0
-            lines.append(f"Community: `{community_id}` ({comm_label}, {comm_size} peers)  ")
+            lines.append(
+                f"Community: `{community_id}` ({comm_label}, {comm_size} peers)  "
+            )
 
         if dep_names:
-            lines.append(f"  \n**Depends on ({out_deg}):** {', '.join(dep_names[:6])}  ")
+            lines.append(
+                f"  \n**Depends on ({out_deg}):** {', '.join(dep_names[:6])}  "
+            )
         if depon_prod:
             names = [_entity_name(e) for e in depon_prod[:6]]
-            lines.append(f"  \n**Depended on by ({len(depon_prod)} production):** {', '.join(names)}  ")
+            lines.append(
+                f"  \n**Depended on by ({len(depon_prod)} production):** {', '.join(names)}  "
+            )
         if depon_test:
             names = [_entity_name(e) for e in depon_test[:4]]
             suffix = f" (+{len(depon_test) - 4} more)" if len(depon_test) > 4 else ""
-            lines.append(f"  \n**Also depended on by ({len(depon_test)} test):** {', '.join(names)}{suffix}  ")
+            lines.append(
+                f"  \n**Also depended on by ({len(depon_test)} test):** {', '.join(names)}{suffix}  "
+            )
         if peers:
             lines.append(f"  \n**Community peers:** {', '.join(peers[:8])}  ")
 
@@ -598,16 +650,14 @@ class GraphQuery:
 
         # Load previous snapshot
         raw_snapshot = self._store.meta_get("entity_snapshot")
-        prev_snapshot: dict[str, dict[str, str]] = {}
+        prev_snapshot: dict[str, dict[str, str | None]] = {}
         if raw_snapshot:
-            try:
+            with contextlib.suppress(_json.JSONDecodeError, TypeError):
                 prev_snapshot = _json.loads(raw_snapshot)
-            except (_json.JSONDecodeError, TypeError):
-                pass
         prev_count = int(self._store.meta_get("entity_snapshot_count") or "0")
 
         # Current entity map
-        current_entities: dict[str, dict[str, str]] = {}
+        current_entities: dict[str, dict[str, str | None]] = {}
         rows = self._store._conn.execute(
             "SELECT id, name, type, file FROM entities"
         ).fetchall()
@@ -640,14 +690,16 @@ class GraphQuery:
             try:
                 result = subprocess.run(
                     ["git", "diff", "--name-only", f"{since}..HEAD"],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
                 if result.returncode == 0:
                     changed_files = [
                         f.strip() for f in result.stdout.splitlines() if f.strip()
                     ]
                     git_available = True
-            except (OSError, subprocess.SubprocessError):
+            except OSError, subprocess.SubprocessError:
                 pass
 
         # Entities in changed files (more specific than just ID diff)
@@ -684,9 +736,7 @@ class GraphQuery:
             result["modified_truncated"] = len(modified_ids) - 50
 
         # Freshness
-        needs_update = (
-            prev_count > 0 and len(added_ids) == len(current_entities)
-        )
+        needs_update = prev_count > 0 and len(added_ids) == len(current_entities)
         if needs_update:
             result["needs_rebuild"] = True
             result["note"] = (
@@ -713,9 +763,10 @@ class GraphQuery:
         meta = entity.get("metadata")
         if isinstance(meta, str):
             import json as _json
+
             try:
                 meta = _json.loads(meta)
-            except (_json.JSONDecodeError, TypeError):
+            except _json.JSONDecodeError, TypeError:
                 meta = {}
         elif meta is None:
             meta = {}
@@ -729,10 +780,9 @@ class GraphQuery:
         peers: list[str] = []
         if community_id:
             peer_entities = self._store.get_entities_by_community(community_id)
-            peers = [
-                _entity_name(p) for p in peer_entities
-                if p["id"] != entity_id
-            ][:10]
+            peers = [_entity_name(p) for p in peer_entities if p["id"] != entity_id][
+                :10
+            ]
 
         # Get key direct dependents
         incoming = self._store.get_incoming_relations(entity_id)
@@ -757,7 +807,8 @@ class GraphQuery:
         return {
             "entity": entity,
             "docstring": entity.get("docstring") or meta.get("docstring") or "",
-            "signature": meta.get("signature") or f"{meta.get('kind', 'unknown')}: {entity.get('name', entity_id)}",
+            "signature": meta.get("signature")
+            or f"{meta.get('kind', 'unknown')}: {entity.get('name', entity_id)}",
             "kind": meta.get("kind", entity.get("type", "unknown")),
             "decorators": meta.get("decorators", []),
             "bases": meta.get("bases", []),
@@ -788,10 +839,12 @@ def _git_head_commit() -> str | None:
     try:
         result = subprocess.run(
             ["git", "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         if result.returncode == 0:
             return result.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         pass
     return None

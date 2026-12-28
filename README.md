@@ -1,10 +1,12 @@
 <div align="center">
 
-# SEPCC — Unlimited Claude Code, with context that survives
+# SEPCC — Claude Code proxy and project context
 
-> **v2.3.0** — Semantic Enrichment · Quality Gates · AI-Assisted Dev Guardrails · Prompt Observability · Recovery Layer · 1,916 Tests
+**v2.3.0**
 
-A free and open-source proxy that gives you **unlimited Claude Code** access by routing API calls through any provider you choose. Built on [Free Claude Code](https://github.com/Alishahryar1/free-claude-code), SEPCC adds sessions you can actually resume, a context handoff that survives crashes, visible auto prompt enhancement, an agent debugger and fixer pipeline, a knowledge graph for codebase-wide structural understanding, and a one-command project bootstrapper — everything you need for real, multi-session work with **unlimited Claude Code** usage, no Anthropic rate limits, no per-token bills.
+Run Claude Code with a cloud provider or a local model. SEPCC translates API requests, tracks sessions per project and helps you pick up work when a transcript is missing.
+
+[Quick Start](#quick-start) · [Providers](#providers) · [Resume a session](#sessions-you-can-resume) · [Windows setup](#windows-desktop-shortcut)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
@@ -21,9 +23,9 @@ A free and open-source proxy that gives you **unlimited Claude Code** access by 
 - [Quality Gates](#quality-gates)
 - [Quick Start](#quick-start)
   - [1. Install](#1-install)
-  - [2. Start the proxy](#2-start-the-proxy)
-  - [3. Configure a provider](#3-configure-a-provider)
-  - [4. Bootstrap your project](#4-bootstrap-your-project-context-features)
+  - [2. Configure a provider](#2-configure-a-provider)
+  - [3. Start the proxy](#3-start-the-proxy)
+  - [4. Bootstrap your project](#4-bootstrap-your-project-optional)
   - [5. Launch Claude Code](#5-launch-claude-code)
 - [Providers](#providers)
 - [Connect your editor](#connect-your-editor)
@@ -51,45 +53,36 @@ A free and open-source proxy that gives you **unlimited Claude Code** access by 
 
 ## The short version
 
-Claude Code is the best AI coding assistant out there. The catch? Anthropic's pricing and rate limits. If you code all day, the costs add up fast.
+**Choose a backend.** Set a default model or map Opus, Sonnet and Haiku to different models. SEPCC supports 17 providers, including DeepSeek, Gemini, OpenRouter, LM Studio, llama.cpp and Ollama. SEPCC is open source. Your provider determines usage limits, pricing and model availability.
 
-SEPCC is a **free Claude Code alternative** that sits between Claude Code and the API layer. Claude Code thinks it's talking to Anthropic — but you're routing through DeepSeek, Gemini, OpenRouter, a local Llama, whatever you want. The result is **unlimited Claude Code** sessions. No rate caps. No per-message billing. You own the backend, you set the rules.
+**Keep project context.** The launcher records sessions in SQLite. An optional project scaffold adds lifecycle hooks, a handoff, prompt enhancement, review agents and a knowledge graph.
 
-The proxy part existed in FCC already. SEPCC adds a full context-hardening layer on top: sessions you can pick back up after a crash, a handoff file that keeps your place between restarts, visible prompt refinement before work begins, and a bootstrapper that scaffolds an entire project for long-running **unlimited Claude Code** work in one command. If you're looking for a **Claude Code without limits** setup, this is it.
-
-Forked from [Ali Khokhar's Free Claude Code](https://github.com/Alishahryar1/free-claude-code). We're grateful for the foundation — all original MIT license terms are preserved.
-
----
+SEPCC builds on [Free Claude Code](https://github.com/Alishahryar1/free-claude-code) by Ali Khokhar.
 
 ## What SEPCC adds
 
-FCC was a solid provider router. It proxied API calls from Claude Code to 17+ backends. That part works. But sessions were ephemeral — when Claude Code crashed or you restarted, your context was gone. That's the problem we solved. Here's everything we built:
-
 ### Sessions you can resume
 
-SEPCC keeps a SQLite registry at `.fcc/sessions.sqlite` that tracks every session in your project. You're no longer one crash away from losing your place:
+Run these commands from the project directory while the proxy is running. Replace `SESSION_ID` with an ID from the session list.
 
 ```bash
-fcc                  # start fresh, or auto-resume latest
-fcc resume           # resume the most recent session
-fcc resume my-session
-fcc sessions list    # everything in this project
-fcc sessions doctor  # check for stale entries
+fcc                              # Launch or offer to resume a recent session
+fcc sessions list                # Show up to 20 recent sessions
+fcc sessions rename SESSION_ID api-fix
+fcc resume api-fix               # Resume by name or ID
+fcc resume                       # Resume the latest eligible session
+fcc sessions doctor              # Check the registry and project context
 ```
 
-Behind the scenes, it tries `claude --resume` first (full Claude transcript). If the transcript is lost but `.fcc/context/handoff.md` is there, it starts a fresh session and injects your handoff as context. Not seamless, but you won't lose your train of thought.
+The registry lives in `.fcc/sessions.sqlite`. By default, automatic resume looks for sessions in this project from the last seven days. Set `FCC_AUTO_RESUME_LAST_SESSION=false` in your configuration to start fresh with plain `fcc`.
 
-Set `FCC_AUTO_RESUME_LAST_SESSION=true` and plain `fcc` auto-resumes whatever you were working on.
+When a transcript is available, SEPCC uses native Claude Code resume. If the transcript is missing, it starts a new session with a compact summary from the project handoff.
 
-### A context handoff that actually survives
+### Project handoff
 
-Chat context is volatile. Claude compacts it. Sessions crash. You lose track of decisions and next steps. SEPCC's handoff file at `.fcc/context/handoff.md` is our answer — it tracks:
+Keep `.fcc/context/handoff.md` current. Before switching tasks, run `/handoff` in a bootstrapped project or edit the file directly. Record the current task, decisions, checks already run and the next step. The `SessionStart` hook reads a short excerpt, so put the most important details first.
 
-- what you're working on right now
-- decisions you've already made
-- the next concrete step
-
-It's a few lines, not a transcript. `SessionStart` injects it into every new chat. `SubagentStop` refreshes it after delegated work. Raw terminal and tool output goes to a SQLite sidecar so the handoff stays compact. For anyone doing **unlimited Claude Code** sessions that span days or weeks, this is the difference between a workflow and a mess.
+Automatic handoff generation preserves an existing non-empty handoff and leaves `.fcc/context/decisions.md` alone. If the handoff is missing or empty, SEPCC seeds it from `.fcc/context/facts.md`. Review these files before committing them to a shared repository.
 
 ### Visible auto prompt enhancement
 
@@ -105,7 +98,7 @@ If the enhancer cannot run because the proxy URL is missing, the upstream provid
 fcc-bootstrap-context
 ```
 
-Drops 50+ files into the target project:
+The scaffold includes these files and directories.
 
 - `CLAUDE.md` and `CLAUDE.local.md` — project rules and local machine facts
 - `.claude/agents/` — four project agents (code reviewer, context auditor, product logic reviewer, researcher)
@@ -117,7 +110,7 @@ Drops 50+ files into the target project:
 - `.mcp.json` — Token Savior config for code retrieval
 - `.claude/settings.json` — all five lifecycle hooks wired and ready
 
-Flags: `--force`, `--install-token-savior`, `--install-memsearch`, `--large-repo`. This is what turns a bare project into a proper **unlimited Claude Code** workspace.
+Optional flags include `--force`, `--install-token-savior`, `--install-memsearch`, `--large-repo` and `--install-graphify`.
 
 ### Context doctor
 
@@ -136,133 +129,17 @@ Validates and auto-repairs the scaffolding. Checks:
 - SubagentStop is correctly used as the subagent lifecycle hook
 - knowledge graph health (missing, stale, >50MB warning)
 
-### Agent Debugger — automatic post-task review and repair
+### Agent debugger and knowledge graph
 
-SEPCC watches subagent output. When you finish one task and start another, it automatically analyzes the completed work and dispatches a fixer agent to repair any issues found — all in the background while you keep working.
+The `UserPromptSubmit` hook can detect a task switch and give Claude instructions to review the previous task. The [debugger and fixer](#agent-debugger) keep their reports under `.fcc/debugger/`.
 
-```text
-You: "add rate limiting to the API"
-
-┌──────────────────────────────────────────────────────┐
-│  FOREGROUND: Agent works on your new task             │
-│                                                       │
-│  BACKGROUND CHAIN:                                     │
-│  ┌─────────────────────────────────────────┐           │
-│  │ fcc-agent-debugger                       │           │
-│  │ Analyzes correctness, completeness,      │           │
-│  │ and process compliance of task 1         │           │
-│  │ → Produces structured DebugReport        │           │
-│  └──────────────┬──────────────────────────┘           │
-│                 │                                      │
-│  ┌──────────────▼──────────────────────────┐           │
-│  │ fcc-agent-fixer                          │           │
-│  │ Fixes bugs (git worktree isolation)      │           │
-│  │ Runs tests after each batch              │           │
-│  │ Commits fixes, writes FixReport          │           │
-│  └──────────────────────────────────────────┘           │
-└──────────────────────────────────────────────────────┘
-```
-
-The debugger checks:
-- **Correctness** — bugs, logic errors, type mismatches, race conditions, test failures
-- **Completeness** — missing files, half-implemented features, TODO markers, stubs
-- **Process** — did the agent follow CLAUDE.md rules, run tests, document decisions?
-
-The fixer runs in a git worktree so it never conflicts with your active work. The pipeline is completely automatic — detected by the `UserPromptSubmit` hook when your next prompt describes a different task. No configuration needed.
-
-### Knowledge Graph (Graphify) — v2.2
-
-SEPCC builds a structural map of your entire codebase — 6,993 entities, 16,247 relations, 282 communities — using the [Graphify](https://github.com/safishamsi/graphify) knowledge graph engine (MIT-licensed, 58k★, 33 languages via tree-sitter). Agents get pre-computed codebase understanding without re-reading the entire codebase every session.
-
-```bash
-fcc-bootstrap-context --install-graphify
-```
-
-Once installed, every session starts with a compact structural summary:
-
-```
-## Project Structure
-Primary domains:
-  • Community 17 (67 nodes) — API service layer
-  • Community 5 (83 nodes) — Provider factory
-
-Key abstractions:
-  • Settings (god, 1.00 centrality, 227 connections)
-  • MessagesRequest (god, 0.54 centrality, 111 connections)
-```
-
-When you mention entities in a prompt, the graph injects their neighborhood:
-
-```
-[Graph Context]
-Matched entities:
-  • Settings (config/settings.py:L110), 227 connections
-    Community: 203
-  • ModelRouter (api/model_router.py:L37), 52 connections
-    Community: 17
-```
-
-**Nine MCP tools** available during sessions:
-
-| Tool | Description |
-|---|---|
-| `fcc_graph_search` | Full-text search with progressive token-level recall (FTS5 → LIKE → token-AND → token-OR) |
-| `fcc_graph_neighbors` | N-hop neighbourhood — dependencies, dependents, community peers |
-| `fcc_graph_impact` | Transitive closure with relation-type filtering and test-file exclusion |
-| `fcc_graph_explain` | Human-readable entity summary — in/out-degree, production vs test dependents |
-| `fcc_graph_path` | Shortest dependency path with edge-type filtering and test exclusion |
-| `fcc_graph_god_nodes` | Most-depended-on entities ranked by **in-degree** centrality (what depends on me) |
-| `fcc_graph_community` | Community membership and peer listing |
-| `fcc_graph_entity` | Full entity detail by ID |
-| `fcc_graph_stats` | Graph summary + commit staleness detection (`needs_update: true/false`) |
-
-**v2.2 improvements:** directional centrality based on in-degree (not total degree), test-file filtering across all tools (`exclude_tests: true`), builtin/external entity filtering (`exclude_external: true`), rationale/docstring entity filtering from impact results, MCP server connection caching (zero leak), JSON-RPC compliance (-32602/-32700), progressive search fallbacks for naming convention mismatches (snake_case → PascalCase), graphify 0.8.x format support.
-
-**Reliability:** 308 dedicated graph tests · 99.0% entity line-number accuracy · 0 builtins in god nodes · 0 rationale entities in impact results · graph health checks in doctor (missing, stale, oversized, multigraph edge-collapse risk, git hook status, token savings benchmark).
-
-### Subagent architecture — a note
-
-Claude Code's official docs document `SubagentStop` as the stable hook for subagent lifecycle events. There is no stable `SubagentStart`. Subagent startup awareness comes through project agent definitions and the supported hooks. SEPCC's bootstrapper sets this up correctly, and the context doctor validates it.
-
-### Provider fixes from the FCC base
-
-- **Gemini**: fixed a bug where dual thinking controls produced malformed requests
-- **Provider registry**: added dynamic registration and validation
-- **Settings**: added system proxy auto-detection
-- **Admin UI**: extended with session and context management views
-
-### FCC vs SEPCC
-
-| Capability | FCC | SEPCC |
-|-----------|-----|-------|
-| 17 provider backends | yes | yes |
-| Model routing (Opus/Sonnet/Haiku) | yes | yes |
-| Admin UI | yes | yes (extended) |
-| Discord/Telegram bots | yes | yes |
-| Voice notes (Whisper + NIM) | yes | yes |
-| Session resume | no | **yes — SQLite registry + smart fallback** |
-| Context handoff | no | **yes — survives crashes and compaction** |
-| Auto prompt enhancement | no | **yes — visible, fail-open, configurable model** |
-| Project bootstrapper | no | **yes — one command, 50+ files** |
-| Context doctor | no | **yes — validation + auto-repair** |
-| Agent runtime contract | no | **yes — hook-injected every session** |
-| Project subagent definitions | no | **4 specialized agents** |
-| Claude Code project skills | no | **3 project skills** |
-| Codex project scaffold | no | **agents, skills, config, and hooks included** |
-| Slash commands | no | **handoff, recall, verify-context** |
-| Gemini thinking controls | bugged | **fixed** |
-| System proxy support | no | **yes** |
-| Windows launcher | basic | **self-heals duplicate local server ports** |
-| Agent debugger & fixer | no | **yes — automatic post-task review and repair** |
-| Knowledge graph integration | no | **yes — Graphify, SQLite + FTS5, 9 MCP tools, directional centrality, test-filtered impact** |
-| Graph-informed routing | no | **yes — god nodes → Opus, unknown entities → Haiku** |
-| 30+ verified bug fixes | no | **yes — adversarial audit, 42 edge-case tests** |
+The optional [knowledge graph](#knowledge-graph-graphify) adds dependency lookup, impact analysis and code summaries to the project context.
 
 ---
 
 ## Quality Gates
 
-**Every SEPCC session enforces AI-assisted development guardrails.** Before any task, the agent runtime requires reading `.fcc/context/quality-gates.md` — a binding quality contract covering:
+In a bootstrapped project, the agent runtime asks Claude to read `.fcc/context/quality-gates.md` before starting a task. The checklist covers the following.
 
 - **Pre-task gate**: scope, boundaries, outcome, failure modes, verification — must be answered before starting
 - **Product-centered rule**: every change must support a real user story
@@ -274,7 +151,7 @@ Claude Code's official docs document `SubagentStop` as the stable hook for subag
 
 The one-line rule: *"A project becomes poorly AI-assisted when its appearance moves faster than understanding, implementation moves faster than review, and claims move faster than reality."*
 
-The quality gates are injected into every SessionStart alongside CLAUDE.md and the handoff. They're copied automatically for new projects via `fcc-bootstrap-context`.
+SessionStart includes excerpts from the quality gates, CLAUDE.md and the handoff.
 
 ---
 
@@ -282,116 +159,98 @@ The quality gates are injected into every SessionStart alongside CLAUDE.md and t
 
 ### 1. Install
 
-**macOS / Linux:**
+The installer sets up Claude Code, uv, Python 3.14 and the SEPCC command-line tools. Have Git available. If you have no Claude Code installation, the installer uses npm.
+
+**macOS / Linux**
 
 ```bash
-curl -fsSL "https://github.com/sepehrbayat/SEPCC/blob/main/scripts/install.sh?raw=1" | sh
+curl -fsSL https://raw.githubusercontent.com/sepehrbayat/SEPCC/main/scripts/install.sh | sh
 ```
 
-**Windows (PowerShell):**
+**Windows (PowerShell)**
 
 ```powershell
-irm "https://github.com/sepehrbayat/SEPCC/blob/main/scripts/install.ps1?raw=1" | iex
+irm https://raw.githubusercontent.com/sepehrbayat/SEPCC/main/scripts/install.ps1 | iex
 ```
 
-### 2. Start the proxy
+Open a new terminal if you just installed uv. For a local checkout, see [Running from source](#running-from-source).
+
+### 2. Configure a provider
+
+```bash
+fcc-init
+```
+
+Edit `~/.fcc/.env` (on Windows, `%USERPROFILE%\.fcc\.env`). Running `fcc-init` again keeps your existing configuration. The launcher reads the managed file and an optional `FCC_ENV_FILE`. If you used an older installation, copy any settings you need from its configuration manually.
+
+For example, to use DeepSeek, replace the placeholder with your own API key and choose a model available to your account.
+
+```dotenv
+HOST=127.0.0.1
+MODEL=deepseek/deepseek-v4-pro
+DEEPSEEK_API_KEY=your-key-here
+```
+
+For local use, `HOST=127.0.0.1` restricts the proxy to your machine. The default bind address is `0.0.0.0`. For a local model, start its server and set `MODEL` to the [provider prefix](#providers) followed by the loaded model name.
+
+### 3. Start the proxy
 
 ```bash
 fcc-server
 ```
 
-You'll see something like:
+Leave this terminal open. At the default port, [the health endpoint](http://127.0.0.1:8082/health) returns `{"status":"healthy"}`. This confirms that the proxy is running. To change the provider or model, open the [local admin page](http://127.0.0.1:8082/admin), then select **Validate** and **Apply**.
 
-```text
-INFO:     Admin UI: http://127.0.0.1:8082/admin (local-only)
-```
+### 4. Bootstrap your project (optional)
 
-### 3. Configure a provider
-
-Open the Admin UI URL. Pick a provider, paste your API key, click **Validate** then **Apply**.
-
-The default model is `deepseek/deepseek-v4-pro`. You'll need a [DeepSeek API key](https://platform.deepseek.com/api_keys). Or choose any of the 17 supported providers listed below — that's the whole point of **unlimited Claude Code**: you pick the backend.
-
-Prompt enhancement also goes through this same local proxy. The default enhancement model is `claude-haiku-4-5-20251001`; change `PROMPT_ENHANCER_MODEL` in your environment if you want the enhancer to use a different model.
-
-### 4. Bootstrap your project (context features)
+In a second terminal, switch to your project root and run the following commands.
 
 ```bash
 fcc-bootstrap-context
+fcc context doctor
 ```
 
-Run this once in your project root. It drops 50+ scaffolding files: hook scripts, agent definitions, slash commands, the handoff system, and `.claude/settings.json` with all five lifecycle hooks wired up.
+The bootstrapper installs the project hooks, agents, skills and slash commands. Run it again to refresh the hook configuration. The hooks look for scripts in the current directory and its parents, so they also work from subdirectories. A missing script exits cleanly. Use the doctor to check for missing files.
 
-**Without this step, the proxy still works** — routing, session tracking, auto-resume, everything on the network layer. What you won't get is the context layer: the handoff that survives crashes, visible prompt enhancement in Claude Code hooks, the agent runtime contract injected into every session, the SubagentStop hook that keeps state after subagents run, the project skills and slash commands.
-
-Run `fcc-bootstrap-context` again later with `--force` to refresh the scaffold, or `fcc context doctor` to check what's in place.
+The proxy and session registry work without the scaffold. Use `--force` only when you want to replace existing template files. The bootstrapper protects handoff, facts and decisions files even with this flag.
 
 ### 5. Launch Claude Code
+
+**Use a trusted project.** The `fcc` and `fcc-claude` launchers pass `--dangerously-skip-permissions` to Claude Code, bypassing normal tool approval prompts.
 
 ```bash
 fcc
 ```
 
-`fcc` sets the environment variables Claude Code needs, runs a quick update check, then launches the real `claude` command. Keep `fcc-server` running in another terminal.
-
-When the context scaffold is installed, `fcc` and `fcc-claude` also expose the package root and prompt enhancer settings to the hook scripts. That means ordinary prompts are refined automatically; you only need `/enhance` when you explicitly want to run manual inline enhancement.
+Try a read-only request such as “Summarize this repository and identify its main entry point.” A model response confirms the provider connection. If the proxy is unreachable, check the health URL and port. If the provider rejects the request, check the selected model, credentials and account quota.
 
 ---
 
 ## Providers
 
-SEPCC supports 17 providers — the backbone of your **unlimited Claude Code** setup. Set `MODEL` to any of these. Leave `MODEL_OPUS`, `MODEL_SONNET`, `MODEL_HAIKU` blank to use `MODEL` for everything, or set them individually to mix providers by model tier.
+Set `MODEL` to `provider/model-name`. SEPCC splits the value at the first slash, so model names can include a namespace. Use the provider IDs below. Leave `MODEL_OPUS`, `MODEL_SONNET` and `MODEL_HAIKU` blank to use `MODEL` for everything, or set them individually to mix providers by model tier.
 
-### [NVIDIA NIM](https://build.nvidia.com/)
-Key from [build.nvidia.com/settings/api-keys](https://build.nvidia.com/settings/api-keys). Set `NVIDIA_NIM_API_KEY`. Default: `nvidia_nim/nvidia/nemotron-3-super-120b-a12b`.
+| Provider | ID | API key or local server URL |
+|---|---|---|
+| [NVIDIA NIM](https://build.nvidia.com/) | `nvidia_nim` | `NVIDIA_NIM_API_KEY` |
+| [OpenRouter](https://openrouter.ai/) | `open_router` | `OPENROUTER_API_KEY` |
+| [Google AI Studio (Gemini)](https://aistudio.google.com/) | `gemini` | `GEMINI_API_KEY` |
+| [DeepSeek](https://platform.deepseek.com/) | `deepseek` | `DEEPSEEK_API_KEY` |
+| [Mistral La Plateforme](https://console.mistral.ai/) | `mistral` | `MISTRAL_API_KEY` |
+| [Mistral Codestral](https://console.mistral.ai/) | `mistral_codestral` | `CODESTRAL_API_KEY` |
+| [OpenCode Zen](https://opencode.ai/) | `opencode` | `OPENCODE_API_KEY` |
+| [OpenCode Go](https://opencode.ai/) | `opencode_go` | `OPENCODE_API_KEY` |
+| [Wafer](https://wafer.ai/) | `wafer` | `WAFER_API_KEY` |
+| [Kimi](https://platform.moonshot.ai/) | `kimi` | `KIMI_API_KEY` |
+| [Cerebras](https://inference-docs.cerebras.ai/quickstart) | `cerebras` | `CEREBRAS_API_KEY` |
+| [Groq](https://console.groq.com/) | `groq` | `GROQ_API_KEY` |
+| [Fireworks AI](https://fireworks.ai/) | `fireworks` | `FIREWORKS_API_KEY` |
+| [Z.ai](https://z.ai/) | `zai` | `ZAI_API_KEY` |
+| [LM Studio](https://lmstudio.ai/) | `lmstudio` | `LM_STUDIO_BASE_URL` |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | `llamacpp` | `LLAMACPP_BASE_URL` |
+| [Ollama](https://ollama.com/) | `ollama` | `OLLAMA_BASE_URL` |
 
-### [OpenRouter](https://openrouter.ai/)
-Key from [openrouter.ai/keys](https://openrouter.ai/keys). Set `OPENROUTER_API_KEY`. Free models available — a great option for **unlimited Claude Code** on a budget.
-
-### [Google AI Studio (Gemini)](https://aistudio.google.com/)
-Key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Set `GEMINI_API_KEY`. Free tier with per-model quotas.
-
-### [DeepSeek](https://platform.deepseek.com/)
-Key from [platform.deepseek.com/api_keys](https://platform.deepseek.com/api_keys). Set `DEEPSEEK_API_KEY`. Uses Anthropic-compatible endpoint.
-
-### [Mistral La Plateforme](https://console.mistral.ai/)
-Key from Mistral console. Set `MISTRAL_API_KEY`. Free Experiment plan.
-
-### [Mistral Codestral](https://console.mistral.ai/)
-Separate key — set `CODESTRAL_API_KEY`. Prefix models with `mistral_codestral/`.
-
-### [OpenCode Zen](https://opencode.ai/)
-Key from [opencode.ai/auth](https://opencode.ai/auth). Set `OPENCODE_API_KEY`. Free models available.
-
-### [OpenCode Go](https://opencode.ai/)
-Same key as Zen. Prefix models with `opencode_go/`.
-
-### [Wafer](https://wafer.ai/)
-Key from Wafer. Set `WAFER_API_KEY`. Anthropic-compatible endpoint.
-
-### [Kimi](https://platform.moonshot.ai/)
-Key from [platform.moonshot.ai](https://platform.moonshot.ai/console/api-keys). Set `KIMI_API_KEY`.
-
-### [Cerebras](https://inference-docs.cerebras.ai/quickstart)
-Key from Cerebras Cloud Console. Set `CEREBRAS_API_KEY`.
-
-### [Groq](https://console.groq.com/)
-Key from [console.groq.com/keys](https://console.groq.com/keys). Set `GROQ_API_KEY`.
-
-### [Fireworks AI](https://fireworks.ai/)
-Key from [fireworks.ai/account/api-keys](https://fireworks.ai/account/api-keys). Set `FIREWORKS_API_KEY`.
-
-### [Z.ai](https://z.ai/)
-Key from Z.ai. Set `ZAI_API_KEY`.
-
-### [LM Studio](https://lmstudio.ai/)
-Local. Start the server, load a model, keep `LM_STUDIO_BASE_URL`, prefix with `lmstudio/`. Completely offline **unlimited Claude Code**.
-
-### [llama.cpp](https://github.com/ggml-org/llama.cpp)
-Local. Start `llama-server`, keep `LLAMACPP_BASE_URL`, prefix with `llamacpp/`.
-
-### [Ollama](https://ollama.com/)
-Local. `ollama pull <model>`, `ollama serve`, prefix with `ollama/`.
+For LM Studio and llama.cpp, use the OpenAI-compatible base URL ending in `/v1`. For Ollama, use the server root, such as `http://localhost:11434`. See [the configuration template](.env.example) for defaults.
 
 ---
 
@@ -413,16 +272,41 @@ fcc-bootstrap-context
 
 ### VS Code
 
-Add to `claudeCode.environmentVariables` in settings.json:
+Merge this example into `settings.json`. Match the URL and token to your proxy configuration.
 
 ```json
-{ "name": "ANTHROPIC_BASE_URL", "value": "http://localhost:8082" },
-{ "name": "ANTHROPIC_AUTH_TOKEN", "value": "freecc" },
-{ "name": "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", "value": "1" },
-{ "name": "CLAUDE_CODE_AUTO_COMPACT_WINDOW", "value": "1000000" },
-{ "name": "AUTO_PROMPT_ENHANCER", "value": "true" },
-{ "name": "PROMPT_ENHANCER_MODEL", "value": "claude-haiku-4-5-20251001" },
-{ "name": "PROMPT_ENHANCER_TIMEOUT", "value": "12" }
+{
+  "claudeCode.environmentVariables": [
+    {
+      "name": "ANTHROPIC_BASE_URL",
+      "value": "http://localhost:8082"
+    },
+    {
+      "name": "ANTHROPIC_AUTH_TOKEN",
+      "value": "freecc"
+    },
+    {
+      "name": "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY",
+      "value": "1"
+    },
+    {
+      "name": "CLAUDE_CODE_AUTO_COMPACT_WINDOW",
+      "value": "1000000"
+    },
+    {
+      "name": "AUTO_PROMPT_ENHANCER",
+      "value": "true"
+    },
+    {
+      "name": "PROMPT_ENHANCER_MODEL",
+      "value": "claude-haiku-4-5-20251001"
+    },
+    {
+      "name": "PROMPT_ENHANCER_TIMEOUT",
+      "value": "12"
+    }
+  ]
+}
 ```
 
 If VS Code is launching Claude Code outside `fcc` or `fcc-claude`, also set `FCC_PACKAGE_ROOT` to the SEPCC checkout path used to install the hook scripts. The launcher sets it automatically; direct editor launches need it so prompt enhancement, routing hints, and handoff helpers all import the same shared code.
@@ -451,7 +335,7 @@ Install with voice extras, configure in Admin UI → Messaging → Voice. Suppor
 
 ## Agent Debugger
 
-SEPCC includes an automatic agent debugger pipeline that monitors subagent output, detects when you move from one task to the next, and dispatches a debugger→fixer chain to analyze and repair the previous task's work — all without blocking your forward progress.
+When a prompt appears to start a new task, the hook can ask Claude to review the previous task with two project agents.
 
 ### How it works
 
@@ -459,9 +343,9 @@ When the `UserPromptSubmit` hook detects that your next prompt describes a funda
 
 1. **fcc-agent-debugger** — reads the previous task's full transcript, runs `git diff` on changed files, checks correctness (bugs, logic errors, type mismatches, race conditions), completeness (missing features, TODO markers, stubs, coverage gaps), and process compliance (did the agent follow CLAUDE.md rules, run tests, document decisions?). Produces a structured `DebugReport` to `.fcc/debugger/reports/`.
 
-2. **fcc-agent-fixer** — reads the DebugReport, creates a git worktree for isolation, fixes findings in priority order (correctness → completeness → process), runs tests after each fix batch, commits results, and writes a `FixReport` to `.fcc/debugger/fixes/`. The worktree ensures zero conflict with your active work.
+2. **fcc-agent-fixer** reads the report, works in a separate Git worktree, runs checks and records the result in `.fcc/debugger/fixes/`.
 
-The existing `SubagentStop` hook feeds both agents' results into `.fcc/context/handoff.md` automatically — future sessions see what was found and fixed.
+Read the reports in `.fcc/debugger/reports/` and `.fcc/debugger/fixes/`. Add any outstanding work to the handoff before closing the session.
 
 ### Transition detection
 
@@ -482,16 +366,16 @@ The trigger compares your new prompt's keywords against the previous task title.
 ### Error handling
 
 - No previous task → silent skip
-- Debugger subagent fails → Fixer detects missing report, writes failure notice to handoff
+- Debugger subagent fails → The fixer checks for a missing report
 - Rapid task switching → Queue in `pending/`, processed sequentially
-- Fixer and main agent touch same files → Git worktree isolation prevents any conflict
+- Fixer and main agent touch the same files → Review overlapping changes before integrating the fix
 - No test suite → All fixes flagged as `verified: false`
 
 ---
 
 ## Knowledge Graph (Graphify)
 
-SEPCC integrates [Graphify](https://github.com/safishamsi/graphify) (MIT-licensed, 58k★) as a knowledge graph layer. Graphify parses code (33 languages via tree-sitter AST) and unstructured content into a structured graph with entities, relations, communities, and intent annotations. SEPCC wraps it in a thin FCC-native layer (`core/graph/`) that loads the graph into SQLite with FTS5 full-text search, provides graph traversal query tools, and injects structural summaries into sessions.
+SEPCC uses [Graphify](https://github.com/safishamsi/graphify) to extract entities, relations and communities. The graph layer in `core/graph/` loads this data into SQLite for full-text search, dependency queries and context summaries.
 
 ### Bootstrap
 
@@ -499,7 +383,13 @@ SEPCC integrates [Graphify](https://github.com/safishamsi/graphify) (MIT-license
 fcc-bootstrap-context --install-graphify
 ```
 
-This installs `graphifyy[leiden]` (Leiden community detection), builds the initial graph to `.fcc/graph/graph.json`, registers the `fcc-graph` MCP server in `.mcp.json`, and installs a git hook that auto-rebuilds the graph on every commit (AST-only, no API cost).
+This installs `graphifyy[leiden]` and runs Graphify to build `.fcc/graph/graph.json`. Run `fcc context doctor` to check for a missing or stale graph. To refresh it, run this command from the project root.
+
+```bash
+graphify . --output .fcc/graph/ --no-viz
+```
+
+The SEPCC checkout includes an [MCP configuration](.mcp.json) for the [graph server](scripts/graph/mcp_server.py). For another project, configure that server separately if you want MCP access. The hooks can read the graph directly. To enable automatic updates on commit, run `graphify hook install` separately.
 
 ### How agents use it
 
@@ -509,9 +399,8 @@ This installs `graphifyy[leiden]` (Leiden community detection), builds the initi
 | **Every prompt** | Entity matches from graph injected with docstring excerpts + graph-driven multi-entity routing hints |
 | **During work** | 10 MCP tools: search (progressive FTS5→LIKE→token-AND→token-OR), neighbors, impact (relation-filtered, test-excluded), explain (in/out, prod/test split), path (edge-filtered, test-excluded), god nodes (in-degree ranked, builtin+test+usage-site filtered), community, entity, stats (staleness), **inspect** (signature+docstring+callers) |
 | **Pre-compaction** | Adaptive, conversation-aware context — extracts identifiers from transcript, injects only conversation-relevant entities and their communities |
-| **Handoff** | `## Structural Context` section with active communities, modified god nodes, graph version |
-| **Context doctor** | 6 graph health checks: missing, stale (commit mismatch), oversized (>50MB), multigraph edge-collapse risk, git hook installed, token savings benchmark |
-| **Routing** | `graph_rules` in `.fcc/router.yml` + aggregate centrality scoring: multi-entity matching in `_graph_routing_hint()` routes to Opus when sum_centrality > 1.0 or wide cross-community |
+| **Context doctor** | Checks graph availability, size, freshness and Git hook status |
+| **Routing** | Suggests a model tier based on the entities matched in the prompt |
 
 ### Centrality and Direction
 
@@ -530,7 +419,7 @@ SEPCC uses **directional centrality** — computed from in-degree (how many thin
 - Base classes and decorators
 - Entity kind (function, async function, class, property)
 
-4,600+ entities enriched (90% of code entities). `inspect(entity_id)` returns a complete entity card — signature, docstring, callers, dependencies, community peers — without opening the source file. `fcc_graph_inspect` is the 10th MCP tool.
+`inspect(entity_id)` returns the signature, docstring, callers, dependencies and community peers. The MCP tool is `fcc_graph_inspect`.
 
 ### Entity-Level Diff
 
@@ -539,7 +428,7 @@ SEPCC uses **directional centrality** — computed from in-degree (how many thin
 ### Architecture
 
 ```
-graphify . --output .fcc/graph/     ← extraction (once, on bootstrap or commit)
+graphify . --output .fcc/graph/     ← extraction on bootstrap or manual rebuild
        │
        ▼
 .fcc/graph/graph.json               ← source of truth
@@ -589,12 +478,12 @@ graph_rules:
     reason: "No matching entity — exploratory task, start with fast model"
 ```
 
-Beyond single-entity rules, **aggregate centrality scoring** (`_graph_routing_hint()`) scans all entities matched from the prompt, sums centrality, counts community span, and escalates to Opus even when no individual entity exceeds 0.8 — a prompt touching 5 medium-impact entities across 7 communities triggers Opus.
+The routing hint considers the combined centrality of matching entities and the number of communities they span. Configure actual model mappings with `MODEL_OPUS`, `MODEL_SONNET` and `MODEL_HAIKU`.
 
 ### Graph System Observability
 
 - **`fcc-prompts-stats`** — aggregates prompt enhancement metrics from `.fcc/prompt_stats.jsonl` and server.log TRACE events: status breakdown, avg char deltas, time range, effectiveness verdict
-- **Entity-level diff** — `fcc_graph_diff` detects added/removed/modified entities between builds, supporting file-level change detection via git range diff
+- **Entity-level diff** — `GraphQuery.diff()` compares the current graph with the saved snapshot and can list changed files for a Git range.
 - **Entity snapshot** — stored in `schema_meta` on every `load_graph()`, enabling delta-based change awareness
 - **Hanser complexity engine** — `core/hanser.py` provides graph-native complexity scoring (0.0–1.0) and model tier suggestion without LLM calls
 
@@ -702,7 +591,7 @@ Let's start with the Click CLI skeleton that accepts --delimiter, --pretty,
 and an input file argument. We'll wire up the converter after.
 ```
 
-The more specific you are in that first message, the better the whole session goes. For **unlimited Claude Code** sessions that span days, this upfront clarity compounds — every decision you nail early saves you from digging through old handoff entries later.
+For longer sessions, record decisions and outstanding work in the handoff before you stop.
 
 ---
 
@@ -710,7 +599,7 @@ The more specific you are in that first message, the better the whole session go
 
 Claude Code speaks Anthropic's Messages API. SEPCC intercepts those requests and routes them to whichever provider you configured. Responses get normalized back into the shape Claude Code expects — thinking blocks, tool calls, streaming SSE, everything.
 
-The context layer SEPCC adds on top:
+Request flow
 
 ```
 Claude Code CLI
@@ -723,10 +612,10 @@ Claude Code CLI
 
 Hooks maintain state across sessions:
 - `SessionStart` — injects runtime contract + current handoff
-- `SubagentStop` — updates handoff after subagents finish
+- `SubagentStop` — checks whether a starter handoff is needed after a subagent finishes
 - `PreCompact` — preserves critical context before compaction
 - `UserPromptSubmit` — names active sessions, handles handoff recall, injects routing hints, and surfaces visible prompt enhancement
-- `Stop` — final persistence
+- `Stop` — seeds a missing or empty handoff at the end of a turn
 
 Prompt enhancement is just another Anthropic-compatible request through `/v1/messages`. The enhancer accepts both streaming SSE and non-streaming JSON responses, extracts the refined text, and falls back to the original prompt with a visible reason when the proxy URL, upstream response, or timeout prevents enhancement. Compacting logic also keeps unmatched code fences from swallowing all later context, so the handoff stays useful even when a transcript contains broken Markdown.
 
@@ -745,7 +634,7 @@ The ports SEPCC recognizes:
 | Port | Typical software |
 |------|-----------------|
 | 10808 | V2Ray / V2RayN (default SOCKS5) |
-| 10809 | V2Ray HTTP proxy |
+| 10809 | If this is an HTTP proxy, specify `http://127.0.0.1:10809` explicitly |
 | 1080 | Generic SOCKS5 proxy |
 | 1086 | Shadowsocks / alternative setups |
 | 7890 | Clash / Clash Verge |
@@ -753,7 +642,7 @@ The ports SEPCC recognizes:
 
 ### What "system-wide" means
 
-This isn't a SEPCC-specific proxy setting. When you enable V2Ray's system proxy mode, Windows updates the registry, and SEPCC picks it up automatically through `AUTO_DETECT_SYSTEM_PROXY` (enabled by default). The result: all 17 providers route through your V2Ray tunnel without you touching a single SEPCC config field. Your terminal, your CLI tools, and SEPCC all use the same proxy — no per-app setup.
+On Windows, `AUTO_DETECT_SYSTEM_PROXY=true` lets SEPCC use the configured system proxy for provider requests. Other applications follow their own proxy settings.
 
 You can also set per-provider proxies in the Admin UI (each provider has a `_PROXY` env var like `DEEPSEEK_PROXY`, `GEMINI_PROXY`, etc.) if you want different routing for different backends. Per-provider proxies take priority over system auto-detection.
 
@@ -779,13 +668,9 @@ If you move the repo later, just re-run the `.bat` — it overwrites the old sho
 
 ### Zero-config first launch (auto dependency installation)
 
-The very first time you double-click the shortcut, **you don't need to have anything pre-installed** except a shell. The launcher checks everything and installs what's missing:
+The launcher checks for uv and runs `scripts/install.ps1` if needed. If uv is already installed, make sure `claude` is on your PATH. The launcher uses `uv run` in the checkout to prepare the environment and falls back to `uv sync` if necessary.
 
-1. **`uv` not found?** The launcher automatically runs `scripts/install.ps1` which downloads `uv`, Python 3.14, and all SEPCC dependencies. This only happens once.
-2. **Virtual environment missing?** It runs `uv python install 3.14.0` and `uv venv` to create `.venv314`.
-3. **SEPCC binaries missing?** It runs `uv sync` to compile and install `fcc-server`, `fcc-claude`, and `fcc-bootstrap-context`.
-
-After the first launch, everything is cached. Subsequent launches go straight to the proxy and project picker — no install step.
+Configure the provider as described in [Quick Start](#2-configure-a-provider). The shortcut starts the server with automatic browser launch disabled. Open [the admin page](http://127.0.0.1:8082/admin) manually if you need to change settings.
 
 If the launcher can't download anything (no internet, firewall, restricted network), it prints:
 
@@ -904,32 +789,17 @@ The env var takes priority over the saved config, so you can switch roots withou
 
 ### How this differs on Linux and macOS
 
-The desktop shortcut is Windows-only. On Linux and macOS, you use the terminal:
+The desktop shortcut is Windows-only. On Linux and macOS, use two terminals.
 
-**Linux:**
-- Install via `install.sh`
-- Start the proxy: `fcc-server` in one terminal
-- Launch Claude: `fcc-claude /path/to/your/project` in another
-- No interactive picker — you navigate by path
-- Projects config would live at `~/.config/sepcc/projects-root.txt`
-- You can create a `.desktop` file for one-click launch if you want
-
-**macOS:**
-- Same install and two-terminal workflow as Linux
-- Config would live at `~/Library/Application Support/sepcc/projects-root.txt`
-- You can wrap this in a `.app` bundle or Dock shortcut for one-click behavior
-- Neither a `.app` bundle nor a Dock shortcut is provided today
-
-On all platforms, the `FCC_PROJECTS_ROOT` environment variable is the universal override. Set it in `.bashrc`, `.zshrc`, or your shell profile and both `fcc` and `fcc-claude` respect it.
+Start `fcc-server` in one terminal. In the other, run `fcc /path/to/your/project`. The Windows project picker uses `FCC_PROJECTS_ROOT` to override its saved root.
 
 ### Opting out
 
 If you don't want the picker, the stored path, or any of this logic:
 
 - **Skip the shortcut entirely.** Start `fcc-server` in one terminal, run `fcc <project-path>` in another. The picker only runs when you click the desktop shortcut.
-- **Set `FCC_PROJECTS_ROOT` to the exact project path you want.** The picker skips entirely because a single project isn't a projects root — it just opens directly.
 - **Delete `%APPDATA%\SEPCC\projects-root.txt`** to clear the saved config and go back to square one.
-- **Don't want the shortcut at all?** Delete `launch-fcc-claude.cmd` and `pick-project.ps1` from your install. Nothing else depends on them.
+- **Remove the shortcut** by deleting `SEPCC.lnk` from your desktop.
 
 ---
 
@@ -953,7 +823,7 @@ SEPCC/
 ├── config/                # settings, provider catalog
 ├── scripts/
 │   ├── hooks/             # lifecycle hook scripts (5 events)
-│   ├── graph/             # MCP server (8 knowledge graph tools)
+│   ├── graph/             # MCP server (10 knowledge graph tools)
 │   └── windows/           # desktop shortcut launcher
 ├── .agents/               # Codex project skills used by this repo
 ├── .claude/
@@ -964,7 +834,7 @@ SEPCC/
 ├── .fcc/                  # handoff, decisions, indexes, and local runtime state
 ├── templates/project/     # bootstrap scaffold
 ├── docs/                  # design specs and implementation plans
-└── tests/                 # 1,804 unit, integration, contract, advanced, and smoke tests
+└── tests/                 # unit, integration, contract, advanced, and smoke tests
 ```
 
 ### Running from source
@@ -972,8 +842,14 @@ SEPCC/
 ```bash
 git clone https://github.com/sepehrbayat/SEPCC.git
 cd SEPCC
-uv run uvicorn server:app --host 0.0.0.0 --port 8082
+uv python install 3.14.0
+uv sync --locked
+uv run fcc-init
+# Configure ~/.fcc/.env as shown in Quick Start
+uv run fcc-server
 ```
+
+In a second terminal, run `uv run fcc /path/to/your/project` from the SEPCC checkout. To bootstrap that project, use `uv run fcc-bootstrap-context --target /path/to/your/project`.
 
 ### Checks before pushing
 
@@ -982,7 +858,10 @@ uv run ruff format
 uv run ruff check
 uv run ty check
 uv run pytest
+uv run python -m cli.bootstrap_context --check-template
 ```
+
+CI also checks for type suppression comments, runs the context tests and installs the wheel in a clean environment. See [CI](.github/workflows/tests.yml) and [Context Bootstrap](.github/workflows/context.yml).
 
 ### Package entry points
 
@@ -995,6 +874,8 @@ uv run pytest
 - `fcc-bootstrap-context --install-graphify` — also install knowledge graph tooling
 - `fcc context doctor` — validate and auto-repair context scaffolding
 - `fcc sessions list/doctor` — session registry management
+- `fcc-prompts-stats` — show prompt enhancement statistics
+- `fcc-context-query` and `fcc-context-store` — query and store project context
 - `free-claude-code` — alias for `fcc-server`
 
 ### Adding a provider
@@ -1005,9 +886,7 @@ Extend `OpenAIChatTransport` (OpenAI-compatible) or `AnthropicMessagesTransport`
 
 ## Contributing
 
-Keep PRs small and tested. Don't open Docker PRs. Don't open README PRs — open an issue instead. Run `ruff format`, `ruff check`, `ty check`, and `pytest` before pushing. Do not add `# type: ignore` or `# ty: ignore`; fix the underlying type issue.
-
-Python 3.14 brought back `except X, Y` syntax (final release, not alpha). Keep in mind.
+Keep PRs small and tested. Follow the [project guidelines](AGENTS.md) and run the [checks before pushing](#checks-before-pushing). Fix type errors at their source.
 
 ---
 

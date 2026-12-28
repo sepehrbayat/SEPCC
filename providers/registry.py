@@ -31,8 +31,11 @@ from providers.exceptions import (
     ServiceUnavailableError,
     UnknownProviderTypeError,
 )
-from providers.factories import PROVIDER_FACTORIES, ProviderFactory  # noqa: F401 — re-export
-from providers.health import (  # noqa: F401 — re-export
+from providers.factories import (  # noqa: F401 — re-export
+    PROVIDER_FACTORIES,
+    ProviderFactory,
+)
+from providers.health import (
     PROVIDER_CIRCUIT_COOLDOWN_SECONDS,
     PROVIDER_CIRCUIT_FAILURE_THRESHOLD,
     ProviderHealth,

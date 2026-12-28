@@ -1,10 +1,9 @@
 """Tests for OpenCode Zen provider (OpenAI-compatible Chat Completions)."""
+
 from __future__ import annotations
 
-import pytest
-
-from providers.opencode import OpenCodeProvider
 from providers.base import ProviderConfig
+from providers.opencode import OpenCodeProvider
 
 
 class TestOpenCodeProvider:
@@ -24,7 +23,9 @@ class TestOpenCodeProvider:
 
     def test_init_strips_trailing_slash(self):
         """Base URL is normalized (trailing slashes stripped)."""
-        config = ProviderConfig(api_key="test-key", base_url="https://custom.ai/zen/v1/")
+        config = ProviderConfig(
+            api_key="test-key", base_url="https://custom.ai/zen/v1/"
+        )
         provider = OpenCodeProvider(config)
         assert not provider._base_url.endswith("/")
 

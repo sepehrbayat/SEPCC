@@ -4,21 +4,21 @@ Each section shows a concrete, useful test that the library enables.
 """
 
 import asyncio
+import json
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 from freezegun import freeze_time
-from hypothesis import HealthCheck, assume, given, settings
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-
 
 # ═════════════════════════════════════════════════════════════════════════════
 # 1. freezegun — time-sensitive code without real delays
 #    Circuit breaker cooldown is 60s. Without freezegun, testing it takes 60
 #    seconds of actual waiting. With freezegun: instant, deterministic.
 # ═════════════════════════════════════════════════════════════════════════════
+
 
 class TestProviderHealthCooldown:
     """freezegun removes real-time waits from circuit breaker tests."""
@@ -61,11 +61,13 @@ class TestProviderHealthCooldown:
 #    hypothesis generates thousands of edge cases automatically.
 # ═════════════════════════════════════════════════════════════════════════════
 
+
 class TestFTS5ParserWithHypothesis:
     """Property-based tests for the FTS5 query sanitizer."""
 
     def _escape(self, query: str) -> str:
         from core.graph.store import _escape_fts5_query as escape
+
         return escape(query)
 
     @given(query=st.text(min_size=0, max_size=500))
@@ -75,7 +77,9 @@ class TestFTS5ParserWithHypothesis:
         result = self._escape(query)
         assert isinstance(result, str)
 
-    @given(query=st.text(alphabet="abcdefghijklmnopqrstuvwxyz_ ", min_size=1, max_size=50))
+    @given(
+        query=st.text(alphabet="abcdefghijklmnopqrstuvwxyz_ ", min_size=1, max_size=50)
+    )
     def test_simple_text_passes_through(self, query):
         """Alphanumeric text should pass through with minimal change."""
         result = self._escape(query)
@@ -86,6 +90,7 @@ class TestFTS5ParserWithHypothesis:
     def test_null_bytes_never_crash(self):
         """Null bytes are a common injection vector."""
         from core.graph.store import _escape_fts5_query as escape
+
         result = escape("\x00test\x00query\x00")
         assert "\x00" not in result  # Null bytes replaced with spaces
 
@@ -114,7 +119,7 @@ class TestSSEParserWithHypothesis:
         lines=st.lists(
             st.one_of(
                 st.text(max_size=100),
-                st.just("data: {\"type\": \"content_block_delta\"}"),
+                st.just('data: {"type": "content_block_delta"}'),
                 st.just("event: message_stop"),
                 st.just(""),
             ),
@@ -124,10 +129,7 @@ class TestSSEParserWithHypothesis:
     @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
     def test_sse_lines_are_parseable(self, lines):
         """Any collection of SSE-like lines should be consumable."""
-        result = []
-        for line in lines:
-            if line.startswith("data: "):
-                result.append(line[6:])
+        result = [line[6:] for line in lines if line.startswith("data: ")]
         # We don't assert on content — just that no exception was raised
         assert isinstance(result, list)
 
@@ -136,16 +138,21 @@ class TestErrorClassificationWithHypothesis:
     """Property-based tests for the recovery error classifier."""
 
     def _classify(self, exc: BaseException) -> str:
-        from providers.recovery import ErrorClass, classify_error
+        from providers.recovery import classify_error
+
         return classify_error(exc).name
 
     def test_all_sepcc_exceptions_classify(self):
         """Every SEPCC exception must produce a valid classification."""
-        from providers.recovery import classify_error, ErrorClass
         from providers.exceptions import (
-            AuthenticationError, InvalidRequestError, ProviderError,
-            RateLimitError, ServiceUnavailableError, UnknownProviderTypeError,
+            AuthenticationError,
+            InvalidRequestError,
+            ProviderError,
+            RateLimitError,
+            ServiceUnavailableError,
+            UnknownProviderTypeError,
         )
+        from providers.recovery import ErrorClass, classify_error
 
         mapping = {
             RateLimitError(""): ErrorClass.TRANSIENT,
@@ -156,17 +163,21 @@ class TestErrorClassificationWithHypothesis:
             UnknownProviderTypeError(""): ErrorClass.FATAL,
         }
         for exc, expected in mapping.items():
-            assert classify_error(exc) == expected, f"{type(exc).__name__} misclassified"
+            assert classify_error(exc) == expected, (
+                f"{type(exc).__name__} misclassified"
+            )
 
     def test_value_error_is_fatal(self):
         """Generic Python exceptions should be FATAL — don't retry on logic errors."""
-        from providers.recovery import classify_error, ErrorClass
+        from providers.recovery import ErrorClass, classify_error
+
         assert classify_error(ValueError("bad")) == ErrorClass.FATAL
         assert classify_error(TypeError("type mismatch")) == ErrorClass.FATAL
 
     def test_connection_error_is_circuit(self):
         """Network failures should trigger circuit breaker."""
-        from providers.recovery import classify_error, ErrorClass
+        from providers.recovery import ErrorClass, classify_error
+
         assert classify_error(ConnectionError("refused")) == ErrorClass.CIRCUIT
 
 
@@ -176,36 +187,49 @@ class TestErrorClassificationWithHypothesis:
 #    regressions without hand-writing every assertion.
 # ═════════════════════════════════════════════════════════════════════════════
 
-class TestGraphStoreSnapshot:
-    """Snapshot tests for graph data integrity.
 
-    Uses a temp copy of the current store.db (best-effort read). When the
-    store has been cleared by parallel graph tests, the test is skipped
-    gracefully — snapshot assertions run reliably on the full dataset.
-    """
+class TestGraphStoreSnapshot:
+    """Exercise the loader against a fixed graph independent of the local cache."""
 
     @pytest.fixture
-    def conn(self, tmp_path):
-        import shutil, sqlite3
+    def conn(self, tmp_path: Path):
+        from core.graph.loader import load_graph
 
-        src = Path(".fcc/graph/store.db")
-        if not src.is_file():
-            pytest.skip("store.db not found")
-
-        dst = tmp_path / "store_copy.db"
-        shutil.copy2(src, dst)
-
-        conn = sqlite3.connect(str(dst))
-        conn.row_factory = sqlite3.Row
-
-        # Check the DB is populated (parallel graph tests may have cleared it)
-        count = conn.execute("SELECT COUNT(*) as c FROM entities").fetchone()["c"]
-        if count < 100:
-            conn.close()
-            pytest.skip(f"store.db has only {count} entities — likely being rebuilt by parallel test")
-
-        yield conn
-        conn.close()
+        graph_dir = tmp_path / ".fcc" / "graph"
+        graph_dir.mkdir(parents=True)
+        source = tmp_path / "config" / "settings.py"
+        source.parent.mkdir()
+        source.write_text(
+            'class Settings:\n    """Application settings."""\n', encoding="utf-8"
+        )
+        names = [
+            "Settings",
+            "MessagesRequest",
+            "Message",
+            "InvalidRequestError",
+            "ProviderConfig",
+            "Client",
+        ]
+        nodes = [
+            {
+                "id": name,
+                "name": name,
+                "type": "code",
+                "file": "config/settings.py" if name == "Settings" else "app.py",
+                "line": 1,
+            }
+            for name in names
+        ]
+        edges = [
+            {"source": caller, "target": target, "type": "CALLS"}
+            for index, caller in enumerate(names)
+            for target in names[:index]
+        ]
+        (graph_dir / "graph.json").write_text(
+            json.dumps({"nodes": nodes, "edges": edges}), encoding="utf-8"
+        )
+        with load_graph(tmp_path) as store:
+            yield store._conn
 
     def test_top5_god_nodes_snapshot(self, conn, snapshot):
         """Top 5 god nodes must be stable — snapshot catches drift."""
@@ -228,14 +252,17 @@ class TestGraphStoreSnapshot:
             ("Settings", "config/settings.py", "code"),
         ).fetchone()
 
-        assert row is not None, "Primary Settings entity not found in config/settings.py"
-        assert row["docstring"], "Settings docstring should be populated by enrichment"
+        assert row is not None, (
+            "Primary Settings entity not found in config/settings.py"
+        )
+        assert row["docstring"] == "Application settings."
 
 
 # ═════════════════════════════════════════════════════════════════════════════
 # 4. pytest-mock — clean, auto-reset mocks
 #    Uses the mocker fixture instead of unittest.mock for auto-cleanup.
 # ═════════════════════════════════════════════════════════════════════════════
+
 
 class TestRecoveryWithMock:
     """pytest-mock auto-resets between tests — no manual cleanup."""
@@ -262,8 +289,8 @@ class TestRecoveryWithMock:
     @pytest.mark.asyncio
     async def test_recovery_calls_on_failure_on_each_retry(self, mocker):
         """on_failure fires once per failed attempt."""
-        from providers.recovery import ProviderRecovery
         from providers.exceptions import RateLimitError
+        from providers.recovery import ProviderRecovery
 
         on_failure = mocker.Mock()
         recovery = ProviderRecovery(max_retries=2)
@@ -293,7 +320,7 @@ class TestRecoveryWithMock:
 
         fresh_mock = mocker.Mock()
         recovery = ProviderRecovery(max_retries=1)
-        result = await recovery.try_call(
+        await recovery.try_call(
             provider_id="test",
             operation=lambda: asyncio.sleep(0),
             on_success=fresh_mock,

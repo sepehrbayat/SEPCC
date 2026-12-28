@@ -59,15 +59,23 @@ def _git_init(repo: Path) -> None:
     )
     subprocess.run(
         ["git", "config", "user.email", "test@e2e.example"],
-        cwd=str(repo), check=True, capture_output=True, text=True,
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+        text=True,
     )
     subprocess.run(
         ["git", "config", "user.name", "E2E Test"],
-        cwd=str(repo), check=True, capture_output=True, text=True,
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
 
-def _create_sessions_db(db_path: Path, task_title: str, transcript: str, status: str = "resumable") -> None:
+def _create_sessions_db(
+    db_path: Path, task_title: str, transcript: str, status: str = "resumable"
+) -> None:
     """Create a sessions.sqlite with one completed task row."""
     conn = sqlite3.connect(str(db_path))
     conn.execute(_SESSIONS_DDL)
@@ -102,20 +110,34 @@ def _make_two_commits(repo: Path, filename: str) -> None:
     filepath = repo / filename
     filepath.write_text("# version 1\n", encoding="utf-8")
     subprocess.run(
-        ["git", "add", filename], cwd=str(repo), check=True, capture_output=True, text=True,
+        ["git", "add", filename],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+        text=True,
     )
     subprocess.run(
         ["git", "commit", "-m", "first commit"],
-        cwd=str(repo), check=True, capture_output=True, text=True,
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
     filepath.write_text("# version 2\n", encoding="utf-8")
     subprocess.run(
-        ["git", "add", filename], cwd=str(repo), check=True, capture_output=True, text=True,
+        ["git", "add", filename],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+        text=True,
     )
     subprocess.run(
         ["git", "commit", "-m", "second commit"],
-        cwd=str(repo), check=True, capture_output=True, text=True,
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -151,7 +173,9 @@ def test_full_trigger_pipeline_with_real_git(tmp_path: Path) -> None:
     # -- guard: skip if git diff HEAD~1 is unavailable --
     diff = subprocess.run(
         ["git", "diff", "--name-only", "HEAD~1"],
-        cwd=str(project), capture_output=True, text=True,
+        cwd=str(project),
+        capture_output=True,
+        text=True,
     )
     if diff.returncode != 0 or not diff.stdout.strip():
         pytest.skip("git diff HEAD~1 not available in this environment")
@@ -205,7 +229,9 @@ def test_debugger_pipeline_injection_format(tmp_path: Path) -> None:
     # -- guard --
     diff = subprocess.run(
         ["git", "diff", "--name-only", "HEAD~1"],
-        cwd=str(project), capture_output=True, text=True,
+        cwd=str(project),
+        capture_output=True,
+        text=True,
     )
     if diff.returncode != 0 or not diff.stdout.strip():
         pytest.skip("git diff HEAD~1 not available")

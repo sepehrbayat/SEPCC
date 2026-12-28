@@ -55,7 +55,7 @@ def _init_git_repo(root: Path) -> bool:
             check=True,
         )
         return True
-    except (FileNotFoundError, subprocess.SubprocessError, OSError):
+    except FileNotFoundError, subprocess.SubprocessError, OSError:
         return False
 
 
@@ -80,7 +80,7 @@ def _make_git_commit(root: Path, filename: str, content: str) -> bool:
             check=True,
         )
         return True
-    except (FileNotFoundError, subprocess.SubprocessError, OSError):
+    except FileNotFoundError, subprocess.SubprocessError, OSError:
         return False
 
 
@@ -95,7 +95,7 @@ def _git_available() -> bool:
             check=True,
         )
         return True
-    except (FileNotFoundError, subprocess.SubprocessError, OSError):
+    except FileNotFoundError, subprocess.SubprocessError, OSError:
         return False
 
 
@@ -289,7 +289,5 @@ def test_debugger_pipeline_context_same_task_no_transition(tmp_path: Path) -> No
     _create_session_db(db_path, current_task_title="fix-login-bug")
 
     # "fix login bug" shares terms with "fix-login-bug" so >= 40% overlap
-    result = module._debugger_pipeline_context(
-        "fix the login bug", tmp_path
-    )
+    result = module._debugger_pipeline_context("fix the login bug", tmp_path)
     assert result == ""

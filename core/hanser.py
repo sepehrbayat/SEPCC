@@ -31,7 +31,7 @@ class EnrichmentResult:
     matched_entities: list[dict[str, Any]] = field(default_factory=list)
 
     # Computed metrics
-    complexity_score: float = 0.0  # 0.0–1.0
+    complexity_score: float = 0.0  # 0.0 to 1.0
     cross_community_count: int = 0
     god_node_count: int = 0
     suggested_tier: str = "sonnet"
@@ -135,16 +135,13 @@ class Hanser:
                 pass
 
         # Phase 4: Compute complexity metrics
-        centralities = [
-            float(e.get("centrality", 0) or 0) for e in code_entities
-        ]
+        centralities = [float(e.get("centrality", 0) or 0) for e in code_entities]
         total_centrality = sum(centralities)
         max_centrality = max(centralities) if centralities else 0
-        communities = {
-            e.get("community") for e in code_entities if e.get("community")
-        }
-        god_nodes = [e for e in code_entities
-                     if (float(e.get("centrality", 0) or 0)) > 0.5]
+        communities = {e.get("community") for e in code_entities if e.get("community")}
+        god_nodes = [
+            e for e in code_entities if (float(e.get("centrality", 0) or 0)) > 0.5
+        ]
 
         # Complexity formula: weighted sum where centrality is primary signal
         complexity = min(
@@ -183,7 +180,7 @@ class Hanser:
 
         # Top god node context
         if god_nodes:
-            lines.append(f"\nGod nodes affected:")
+            lines.append("\nGod nodes affected:")
             for g in god_nodes[:3]:
                 expand = self._query.explain(g["id"])
                 if "summary" in expand:

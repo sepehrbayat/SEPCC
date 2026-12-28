@@ -187,6 +187,7 @@ def _graph_staleness_check(root: Path) -> str | None:
     """Check if the graph commit matches HEAD."""
     try:
         from core.graph.loader import load_graph
+
         store = load_graph(root)
         built_at = store.meta_get("built_at_commit")
         current = _git_head_commit()
@@ -207,7 +208,14 @@ def _graph_multigraph_check(root: Path, graph_json: Path) -> list[str]:
         return []
     try:
         result = subprocess.run(
-            ["graphify", "diagnose", "multigraph", "--graph", str(graph_json), "--json"],
+            [
+                "graphify",
+                "diagnose",
+                "multigraph",
+                "--graph",
+                str(graph_json),
+                "--json",
+            ],
             cwd=str(root),
             capture_output=True,
             text=True,
@@ -220,7 +228,10 @@ def _graph_multigraph_check(root: Path, graph_json: Path) -> list[str]:
             return []
         issues: list[str] = []
         collapse_risk = data.get("collapse_risk")
-        if isinstance(collapse_risk, str) and collapse_risk.lower() in ("high", "medium"):
+        if isinstance(collapse_risk, str) and collapse_risk.lower() in (
+            "high",
+            "medium",
+        ):
             edge_count = data.get("same_endpoint_edge_count", "?")
             issues.append(
                 f"Multigraph edge collapse risk: {collapse_risk} "
@@ -228,7 +239,7 @@ def _graph_multigraph_check(root: Path, graph_json: Path) -> list[str]:
                 "Consider running graphify with --directed."
             )
         return issues
-    except (subprocess.SubprocessError, json.JSONDecodeError, OSError):
+    except subprocess.SubprocessError, json.JSONDecodeError, OSError:
         return []
 
 
@@ -261,6 +272,7 @@ def _graph_benchmark(root: Path) -> dict[str, Any] | None:
         # Fall back to coarse estimate from stored counts
         try:
             from core.graph.loader import load_graph
+
             store = load_graph(root)
             n_nodes = store.meta_get("source_node_count")
             n_edges = store.meta_get("source_edge_count")
@@ -279,7 +291,9 @@ def _graph_benchmark(root: Path) -> dict[str, Any] | None:
         result = subprocess.run(
             ["graphify", "benchmark", str(graph_json)],
             cwd=str(root),
-            capture_output=True, text=True, timeout=120,
+            capture_output=True,
+            text=True,
+            timeout=120,
         )
         if result.returncode != 0:
             return None
@@ -291,6 +305,7 @@ def _graph_benchmark(root: Path) -> dict[str, Any] | None:
             if "Corpus:" in line:
                 # "Corpus: 349,650 words → ~466,200 tokens (naive)"
                 import re as _re
+
                 m = _re.search(r"([\d,]+)\s+words.*?([\d,]+)\s+tokens", line)
                 if m:
                     data["corpus_words"] = int(m.group(1).replace(",", ""))
@@ -306,7 +321,7 @@ def _graph_benchmark(root: Path) -> dict[str, Any] | None:
                 if m:
                     data["token_reduction"] = f"{m.group(1)}x"
         return data if len(data) > 1 else None
-    except (subprocess.SubprocessError, OSError):
+    except subprocess.SubprocessError, OSError:
         return None
 
 
@@ -507,10 +522,12 @@ def _git_head_commit() -> str | None:
     try:
         result = subprocess.run(
             ["git", "rev-parse", "HEAD"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
         if result.returncode == 0:
             return result.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         pass
     return None

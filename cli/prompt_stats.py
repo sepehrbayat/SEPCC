@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -96,8 +95,10 @@ def main() -> None:
         changed_count = sum(1 for e in jsonl_entries if e.get("changed"))
 
         print(f"  Total attempts: {total}")
-        print(f"  Changed prompts: {changed_count} ({changed_count/max(total,1)*100:.1f}%)")
-        print(f"\n  Status breakdown:")
+        print(
+            f"  Changed prompts: {changed_count} ({changed_count / max(total, 1) * 100:.1f}%)"
+        )
+        print("\n  Status breakdown:")
         for status, count in status_counts.most_common():
             icon = _status_icon(status)
             pct = count / max(total, 1) * 100
@@ -105,11 +106,13 @@ def main() -> None:
 
         # Char deltas
         orig_chars = [e.get("original_chars", 0) for e in jsonl_entries]
-        enh_chars = [e.get("enhanced_chars", 0) for e in jsonl_entries if e.get("changed")]
+        enh_chars = [
+            e.get("enhanced_chars", 0) for e in jsonl_entries if e.get("changed")
+        ]
         if orig_chars:
-            print(f"\n  Avg original chars: {sum(orig_chars)/len(orig_chars):.0f}")
+            print(f"\n  Avg original chars: {sum(orig_chars) / len(orig_chars):.0f}")
         if enh_chars:
-            print(f"  Avg enhanced chars: {sum(enh_chars)/len(enh_chars):.0f}")
+            print(f"  Avg enhanced chars: {sum(enh_chars) / len(enh_chars):.0f}")
 
         # Time range
         timestamps = [e["timestamp"] for e in jsonl_entries if e.get("timestamp")]
@@ -148,7 +151,9 @@ def main() -> None:
     # === Section 3: Quick verdict ===
     print("\n=== Verdict ===")
     if jsonl_entries:
-        enhanced_pct = status_counts.get("enhanced", 0) / max(total := len(jsonl_entries), 1) * 100
+        enhanced_pct = (
+            status_counts.get("enhanced", 0) / max(total := len(jsonl_entries), 1) * 100
+        )
         if enhanced_pct > 70:
             print(f"  > Enhancer is effective: {enhanced_pct:.0f}% of prompts enhanced")
         elif enhanced_pct > 30:

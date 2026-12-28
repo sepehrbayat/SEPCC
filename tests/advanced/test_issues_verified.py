@@ -14,10 +14,9 @@ import importlib.util
 import json
 import os
 import sqlite3
-import subprocess
 import tempfile
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -49,7 +48,7 @@ def test_issue_1_nested_fence_bug_in_shared_compact_lines() -> None:
     shared_result = shared_mod.compact_lines(text, max_lines=20, max_chars=2000)
     summarizer_result = summarizer.compact_lines(text, max_lines=20, max_chars=2000)
 
-    # BOTH should strip all fenced content.
+    assert "still-fenced" not in summarizer_result
     # BUG: _shared.py matches "``` inside" as closing fence, so
     # "still-fenced" leaks into output.
     assert "still-fenced" not in shared_result, (
@@ -91,10 +90,10 @@ def test_issue_9_decision_regex_false_positives() -> None:
     # only genuinely non-decision text should still produce zero results.
     # "choose" is kept intentionally — it often indicates actual decisions.
     false_positives = [
-        "you must run the test suite before committing",   # no keyword
-        "the default port is 8080",                        # no keyword
-        "I do not know what you mean",                     # no keyword
-        "the owner field is required",                     # no keyword
+        "you must run the test suite before committing",  # no keyword
+        "the default port is 8080",  # no keyword
+        "I do not know what you mean",  # no keyword
+        "the owner field is required",  # no keyword
     ]
     for text in false_positives:
         result = extract_decisions(text, max_items=5)
@@ -154,8 +153,21 @@ def test_issue_11_transcript_last_10_entries_cap_loses_early_decisions() -> None
 
     entries = []
     for i in range(15):
-        entries.append({"type": "user", "message": {"role": "user", "content": f"decision in turn {i}: chose sqlalchemy"}})
-        entries.append({"type": "assistant", "message": {"role": "assistant", "content": f"acknowledged turn {i}"}})
+        entries.append(
+            {
+                "type": "user",
+                "message": {
+                    "role": "user",
+                    "content": f"decision in turn {i}: chose sqlalchemy",
+                },
+            }
+        )
+        entries.append(
+            {
+                "type": "assistant",
+                "message": {"role": "assistant", "content": f"acknowledged turn {i}"},
+            }
+        )
 
     tmp = Path(tempfile.mkdtemp()) / "transcript.jsonl"
     tmp.write_text("\n".join(json.dumps(e) for e in entries), encoding="utf-8")
@@ -210,8 +222,18 @@ def test_issue_14_name_active_session_swallows_errors(tmp_path: Path) -> None:
         last_prompt_excerpt TEXT, last_response_excerpt TEXT,
         pid INTEGER, last_heartbeat_at TEXT, terminal_start_at TEXT,
         command TEXT, metadata_json TEXT, native_session_id TEXT)""")
-    conn.execute("INSERT INTO sessions (session_id, name, status, project_root, cwd, started_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                 ("test1", None, "active", str(tmp_path), str(tmp_path), datetime.now(UTC).isoformat(), datetime.now(UTC).isoformat()))
+    conn.execute(
+        "INSERT INTO sessions (session_id, name, status, project_root, cwd, started_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            "test1",
+            None,
+            "active",
+            str(tmp_path),
+            str(tmp_path),
+            datetime.now(UTC).isoformat(),
+            datetime.now(UTC).isoformat(),
+        ),
+    )
     conn.commit()
     conn.close()
 
@@ -220,7 +242,9 @@ def test_issue_14_name_active_session_swallows_errors(tmp_path: Path) -> None:
     try:
         shared_mod.name_active_session(tmp_path, "test-session-name")
     except Exception as exc:
-        pytest.fail(f"BUG: name_active_session raised exception: {type(exc).__name__}: {exc}")
+        pytest.fail(
+            f"BUG: name_active_session raised exception: {type(exc).__name__}: {exc}"
+        )
 
 
 def test_issue_15_name_active_session_only_names_one(tmp_path: Path) -> None:
@@ -240,10 +264,14 @@ def test_issue_15_name_active_session_only_names_one(tmp_path: Path) -> None:
         command TEXT, metadata_json TEXT, native_session_id TEXT)""")
     now = datetime.now(UTC).isoformat()
     # Two unnamed active sessions
-    conn.execute("INSERT INTO sessions (session_id, name, status, project_root, cwd, started_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                 ("old1", None, "active", str(tmp_path), str(tmp_path), now, now))
-    conn.execute("INSERT INTO sessions (session_id, name, status, project_root, cwd, started_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                 ("new1", None, "active", str(tmp_path), str(tmp_path), now, now))
+    conn.execute(
+        "INSERT INTO sessions (session_id, name, status, project_root, cwd, started_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ("old1", None, "active", str(tmp_path), str(tmp_path), now, now),
+    )
+    conn.execute(
+        "INSERT INTO sessions (session_id, name, status, project_root, cwd, started_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        ("new1", None, "active", str(tmp_path), str(tmp_path), now, now),
+    )
     conn.commit()
     conn.close()
 
@@ -252,7 +280,9 @@ def test_issue_15_name_active_session_only_names_one(tmp_path: Path) -> None:
     # Check: only one got named
     conn = sqlite3.connect(str(db))
     conn.row_factory = sqlite3.Row
-    named = conn.execute("SELECT session_id, name FROM sessions WHERE name IS NOT NULL").fetchall()
+    named = conn.execute(
+        "SELECT session_id, name FROM sessions WHERE name IS NOT NULL"
+    ).fetchall()
     conn.close()
 
     assert len(named) <= 1, (
@@ -312,18 +342,38 @@ def test_issue_5_stop_subagentstop_race_proof() -> None:
     root = Path(tempfile.mkdtemp())
     context_dir = root / ".fcc" / "context"
     context_dir.mkdir(parents=True)
-    (context_dir / "handoff.md").write_text("## Must Not Forget\n- test\n", encoding="utf-8")
+    (context_dir / "handoff.md").write_text(
+        "## Must Not Forget\n- test\n", encoding="utf-8"
+    )
     (context_dir / "decisions.md").write_text("", encoding="utf-8")
     (context_dir / "facts.md").write_text("", encoding="utf-8")
 
     transcript1 = Path(tempfile.mkdtemp()) / "t1.jsonl"
     transcript1.write_text(
-        json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "decided to use PostgreSQL"}}) + "\n",
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {
+                    "role": "assistant",
+                    "content": "decided to use PostgreSQL",
+                },
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
     transcript2 = Path(tempfile.mkdtemp()) / "t2.jsonl"
     transcript2.write_text(
-        json.dumps({"type": "assistant", "message": {"role": "assistant", "content": "decided to use Redis for caching"}}) + "\n",
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {
+                    "role": "assistant",
+                    "content": "decided to use Redis for caching",
+                },
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
 
@@ -372,17 +422,27 @@ def test_graph_issue_g1_diamond_pattern_impact() -> None:
     """PROVES: Diamond dependency (A→B→D, A→C→D) should not double-count D
     in impact analysis transitive closure but currently might because
     BFS visits D twice if not guarded correctly."""
-    from core.graph.store import GraphStore
     from core.graph.query import GraphQuery
+    from core.graph.store import GraphStore
 
     store = GraphStore(Path(tempfile.mkdtemp()))
     for eid in ("A", "B", "C", "D"):
-        store.insert_entity({"id": eid, "name": eid, "type": "class", "file": f"{eid}.py"})
+        store.insert_entity(
+            {"id": eid, "name": eid, "type": "class", "file": f"{eid}.py"}
+        )
     # Diamond: A → B → D, A → C → D
-    store.insert_relation({"source": "A", "target": "B", "type": "CALLS", "confidence": "EXTRACTED"})
-    store.insert_relation({"source": "A", "target": "C", "type": "CALLS", "confidence": "EXTRACTED"})
-    store.insert_relation({"source": "B", "target": "D", "type": "CALLS", "confidence": "EXTRACTED"})
-    store.insert_relation({"source": "C", "target": "D", "type": "CALLS", "confidence": "EXTRACTED"})
+    store.insert_relation(
+        {"source": "A", "target": "B", "type": "CALLS", "confidence": "EXTRACTED"}
+    )
+    store.insert_relation(
+        {"source": "A", "target": "C", "type": "CALLS", "confidence": "EXTRACTED"}
+    )
+    store.insert_relation(
+        {"source": "B", "target": "D", "type": "CALLS", "confidence": "EXTRACTED"}
+    )
+    store.insert_relation(
+        {"source": "C", "target": "D", "type": "CALLS", "confidence": "EXTRACTED"}
+    )
     store.commit()
 
     query = GraphQuery(store)
@@ -396,18 +456,22 @@ def test_graph_issue_g1_diamond_pattern_impact() -> None:
 def test_graph_issue_g2_disconnected_component_isolation() -> None:
     """PROVES: Two completely disconnected subgraphs should not interfere.
     Path between disconnected nodes must be empty."""
-    from core.graph.store import GraphStore
     from core.graph.query import GraphQuery
+    from core.graph.store import GraphStore
 
     store = GraphStore(Path(tempfile.mkdtemp()))
     # Component 1: A → B
     store.insert_entity({"id": "A", "name": "A", "type": "class"})
     store.insert_entity({"id": "B", "name": "B", "type": "class"})
-    store.insert_relation({"source": "A", "target": "B", "type": "CALLS", "confidence": "EXTRACTED"})
+    store.insert_relation(
+        {"source": "A", "target": "B", "type": "CALLS", "confidence": "EXTRACTED"}
+    )
     # Component 2: X → Y (no connection to component 1)
     store.insert_entity({"id": "X", "name": "X", "type": "class"})
     store.insert_entity({"id": "Y", "name": "Y", "type": "class"})
-    store.insert_relation({"source": "X", "target": "Y", "type": "CALLS", "confidence": "EXTRACTED"})
+    store.insert_relation(
+        {"source": "X", "target": "Y", "type": "CALLS", "confidence": "EXTRACTED"}
+    )
     store.commit()
 
     query = GraphQuery(store)
@@ -431,14 +495,21 @@ def test_graph_issue_g3_massive_node_bfs_memory() -> None:
     """PROVES: BFS with large branching factor should not cause memory blowup.
     A star topology (center → 100 leaves) at depth=1 should return exactly
     100 dependencies."""
-    from core.graph.store import GraphStore
     from core.graph.query import GraphQuery
+    from core.graph.store import GraphStore
 
     store = GraphStore(Path(tempfile.mkdtemp()))
     store.insert_entity({"id": "center", "name": "center", "type": "class"})
     for i in range(100):
         store.insert_entity({"id": f"leaf_{i}", "name": f"L{i}", "type": "class"})
-        store.insert_relation({"source": "center", "target": f"leaf_{i}", "type": "CALLS", "confidence": "EXTRACTED"})
+        store.insert_relation(
+            {
+                "source": "center",
+                "target": f"leaf_{i}",
+                "type": "CALLS",
+                "confidence": "EXTRACTED",
+            }
+        )
     store.commit()
 
     query = GraphQuery(store)
@@ -450,8 +521,8 @@ def test_graph_issue_g3_massive_node_bfs_memory() -> None:
 
 def test_graph_issue_g4_empty_entity_in_search_results(tmp_path: Path) -> None:
     """PROVES: search() should never return entities with missing 'id' field."""
-    from core.graph.store import GraphStore
     from core.graph.query import GraphQuery
+    from core.graph.store import GraphStore
 
     store = GraphStore(tmp_path)
     # Insert entity WITHOUT id — this should be guarded somewhere
@@ -467,12 +538,14 @@ def test_graph_issue_g4_empty_entity_in_search_results(tmp_path: Path) -> None:
 
 def test_graph_issue_g5_community_null_labels() -> None:
     """PROVES: Communities without 'label' field should not crash formatters."""
-    from core.graph.store import GraphStore
-    from core.graph.query import GraphQuery
     from core.graph.context import build_session_bootstrap
+    from core.graph.query import GraphQuery
+    from core.graph.store import GraphStore
 
     store = GraphStore(Path(tempfile.mkdtemp()))
-    store.insert_entity({"id": "e", "name": "E", "type": "class", "community": "c1", "centrality": 0.5})
+    store.insert_entity(
+        {"id": "e", "name": "E", "type": "class", "community": "c1", "centrality": 0.5}
+    )
     store.insert_community({"id": "c1", "size": 1, "central_nodes": ["e"]})
     # NOTE: no 'label' field
     store.commit()
@@ -485,8 +558,8 @@ def test_graph_issue_g5_community_null_labels() -> None:
 
 def test_graph_issue_g6_negative_depth_neighbors() -> None:
     """PROVES: neighbors() with depth=0 or negative should return sensible result."""
-    from core.graph.store import GraphStore
     from core.graph.query import GraphQuery
+    from core.graph.store import GraphStore
 
     store = GraphStore(Path(tempfile.mkdtemp()))
     store.insert_entity({"id": "x", "name": "X", "type": "class"})
@@ -495,10 +568,14 @@ def test_graph_issue_g6_negative_depth_neighbors() -> None:
     query = GraphQuery(store)
     # depth=0: should only return the entity itself, no dependencies
     r = query.neighbors("x", depth=0, direction="out")
-    assert len(r["dependencies"]) == 0, f"BUG: depth=0 returned deps: {r['dependencies']}"
+    assert len(r["dependencies"]) == 0, (
+        f"BUG: depth=0 returned deps: {r['dependencies']}"
+    )
     # Negative depth: should return nothing
     r2 = query.neighbors("x", depth=-5, direction="out")
-    assert len(r2["dependencies"]) == 0, f"BUG: negative depth returned deps: {r2['dependencies']}"
+    assert len(r2["dependencies"]) == 0, (
+        f"BUG: negative depth returned deps: {r2['dependencies']}"
+    )
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -511,12 +588,6 @@ def test_debugger_issue_h1_queue_drain_skips_lockfile_check() -> None:
     without checking _lockfile_exists, potentially dispatching two
     fixers concurrently."""
     from core.debugger.trigger import (
-        DEBUGGER_DIR,
-        _capture_pending_task,
-        _format_pipeline_injection,
-        _has_pending_queue,
-        _lockfile_exists,
-        _release_lock,
         debugger_pipeline_context,
     )
 
@@ -558,7 +629,9 @@ def test_debugger_issue_h2_cancellation_flushes_queue() -> None:
     root = Path(tempfile.mkdtemp())
     pending_dir = root / ".fcc" / "debugger" / "pending"
     pending_dir.mkdir(parents=True, exist_ok=True)
-    (pending_dir / "test.json").write_text('{"task_name":"test","files_changed":["x.py"]}', encoding="utf-8")
+    (pending_dir / "test.json").write_text(
+        '{"task_name":"test","files_changed":["x.py"]}', encoding="utf-8"
+    )
 
     assert _has_pending_queue(root) is True, "Precondition: queue must have items"
 
@@ -578,11 +651,10 @@ def test_debugger_issue_h3_run_hook_includes_error_message() -> None:
     shared_mod = _load_hook_module("_shared.py")
 
     import inspect
+
     src = inspect.getsource(shared_mod.run_hook)
     assert "type(exc).__name__" in src
-    assert "str(exc)" in src, (
-        "run_hook should include the exception message string."
-    )
+    assert "str(exc)" in src, "run_hook should include the exception message string."
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -618,14 +690,16 @@ def test_issue_7_context_budget_overflow() -> None:
 
 def _load_hook_module(name: str):
     """Load a module from scripts/hooks/."""
-    sys_path = [str(HOOKS_DIR)] + [p for p in __import__("sys").path]
+
     spec = importlib.util.spec_from_file_location(
         name.replace(".py", "").replace("/", "_"),
         HOOKS_DIR / name,
     )
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     # Temporarily adjust path so _shared.py can be imported
     import sys as _sys
+
     _sys.path.insert(0, str(HOOKS_DIR))
     try:
         spec.loader.exec_module(module)
@@ -637,4 +711,5 @@ def _load_hook_module(name: str):
 def _load_summarizer():
     """Load core/context/summarizer.py."""
     from core.context import summarizer
+
     return summarizer

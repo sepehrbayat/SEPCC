@@ -142,9 +142,7 @@ def test_load_small_file_ok(tmp_path: Path) -> None:
     """Small files should load without size-guard issues."""
     graph_dir = tmp_path / ".fcc" / "graph"
     graph_dir.mkdir(parents=True)
-    (graph_dir / "graph.json").write_text(
-        '{"nodes":[], "edges":[]}', encoding="utf-8"
-    )
+    (graph_dir / "graph.json").write_text('{"nodes":[], "edges":[]}', encoding="utf-8")
     store = load_graph(tmp_path)
     assert store.entity_count() == 0
 
